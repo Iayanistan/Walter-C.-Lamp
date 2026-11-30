@@ -20,7 +20,7 @@ GPU is required. A 24 GB card is comfortable for the sim; GR00T fine-tuning want
 
 ## Run on Isaac Sim 6.x with the FR3 WMS + AG-105-145 (current setup)
 
-1. Import `controls/fr3wms_ag145_description/urdf/fr3wms_ag145_cell.urdf` once in the GUI (Base Type: Source),
+1. Import `controls/fr3wms_ag145_description/urdf/fr3wms_ag145_cell.urdf` once in the GUI (Base Type: Fixed),
    set the joint drives and colliders, and save it as `~/walter_sim/usd/fr3wms_ag145.usd`. The tutorial's
    Step 1.3 walks through it. The cell URDF bolts the arm to the bench at 0.90 m, yawed 180 deg.
 2. Start the scene from that USD:
