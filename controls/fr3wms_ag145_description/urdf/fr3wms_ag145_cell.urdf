@@ -8,10 +8,12 @@
      mimic ratios (max error ~0.06 rad on the short G links, under 0.01 rad elsewhere). -->
 <robot name="fr3wms_ag145">
   <!-- Walter cell mount: bench top 0.90 m, arm yawed 180 deg (work area at -x in base_link).
-       Import with Base Type = Source so this world joint is kept as the fixed base. -->
-  <link name="world"/>
-  <joint name="world_to_base" type="fixed">
-    <parent link="world"/>
+       Import into Isaac Sim with Base Type = Fixed: the importer bolts bench_mount to the world at the
+       origin, and this joint lifts and turns the arm. (Not named "world": importers treat a link called
+       world specially.) -->
+  <link name="bench_mount"/>
+  <joint name="bench_mount_to_base" type="fixed">
+    <parent link="bench_mount"/>
     <child link="base_link"/>
     <origin xyz="0 0 0.90" rpy="0 0 3.14159265"/>
   </joint>

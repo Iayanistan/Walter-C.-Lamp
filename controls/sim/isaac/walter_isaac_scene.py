@@ -76,7 +76,7 @@ stage = omni.usd.get_context().get_stage()
 
 # --- robot ------------------------------------------------------------------------------------
 if args.usd:
-    # Isaac Sim 6.x: import fr3wms_ag145_cell.urdf once in the GUI (Base Type: Source), set drives and
+    # Isaac Sim 6.x: import fr3wms_ag145_cell.urdf once in the GUI (Base Type: Fixed), set drives and
     # colliders, save as USD, then reference it here. The bench mount is baked into that URDF.
     from isaacsim.core.utils.stage import add_reference_to_stage  # deprecated in 6.x but still works
     add_reference_to_stage(usd_path=args.usd, prim_path=args.robot_prim)
