@@ -2,7 +2,7 @@
 
 Run with Isaac Sim's Python (Isaac Sim 5.x, ROS 2 Jazzy sourced or the bundled Jazzy libs):
 
-    python.bat controls/sim/isaac/walter_isaac_scene.py --usd controls/fr3wms_ag145_description/fr3wms_ag145.usd [--headless] [--seed 3]   # Isaac Sim 6.x, Windows
+    python.bat controls/sim/isaac/walter_isaac_scene.py --usd controls/fr3wms_ag145_description/fr3wms_ag145.usd [--headless] [--seed 3]   # Isaac Sim 6.2, Windows
     ./python.sh walter_isaac_scene.py --urdf /tmp/walter_isaac.urdf --gripper-link gripper_body              # old 5.x path
 
 What it builds:

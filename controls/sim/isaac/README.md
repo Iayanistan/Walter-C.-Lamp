@@ -18,7 +18,7 @@ Isaac Sim 5.x on Ubuntu 24.04 with ROS 2 Jazzy (Isaac Sim 5 supports Humble and 
 GPU is required. A 24 GB card is comfortable for the sim; GR00T fine-tuning wants a separate
 40 GB+ GPU or a cloud node.
 
-## Run on Isaac Sim 6.x with the FR3 WMS + AG-105-145 (current setup, Windows)
+## Run on Isaac Sim 6.2 with the FR3 WMS + AG-105-145 (current setup, Windows)
 
 1. Import `controls/fr3wms_ag145_description/urdf/fr3wms_ag145_cell.urdf` once in the GUI (Base Type: Fixed),
    set the joint drives and colliders, and save it next to the `urdf` folder as
@@ -31,7 +31,7 @@ GPU is required. A 24 GB card is comfortable for the sim; GR00T fine-tuning want
 C:\isaacsim\python.bat controls\sim\isaac\walter_isaac_scene.py --usd controls\fr3wms_ag145_description\fr3wms_ag145.usd --seed 1
 ```
 
-Isaac Sim 6.1 nests the links under `Geometry/bench_mount`, so if the console says the wrist link is not
+The Isaac Sim 6.x importer nests the links under `Geometry/bench_mount`, so if the console says the wrist link is not
 found, pass the full path (relative to `/World/fr3`):
 
 ```bat
@@ -46,7 +46,7 @@ stack (`bringup.launch.py`) runs on Ubuntu: WSL2 on the same PC (set `networking
 `%UserProfile%\.wslconfig` so ROS 2 topics reach Windows) or a Linux machine on the same network.
 
 Isaac Sim 6 deprecates `isaacsim.core.api/prims/utils` and a few ROS 2 node inputs this script uses
-(`targetPrim`, `targetPrims`, `frameSkipCount`). They still work in 6.1, so expect deprecation warnings,
+(`targetPrim`, `targetPrims`, `frameSkipCount`). NVIDIA's 6.2 docs still list them as deprecated (removal planned for a later release), so expect deprecation warnings,
 not errors. The ROS side still needs the joint-name changes in the tutorial's Step 1.5 (`j1..j6`,
 `finger_joint`) before `bringup.launch.py` drives this robot.
 
