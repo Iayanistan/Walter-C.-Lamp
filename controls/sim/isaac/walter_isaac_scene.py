@@ -2,7 +2,7 @@
 
 Run with Isaac Sim's Python (Isaac Sim 5.x, ROS 2 Jazzy sourced or the bundled Jazzy libs):
 
-    ./python.sh walter_isaac_scene.py --usd ~/walter_sim/usd/fr3wms_ag145.usd [--headless] [--seed 3]   # Isaac Sim 6.x
+    python.bat controls/sim/isaac/walter_isaac_scene.py --usd controls/fr3wms_ag145_description/fr3wms_ag145.usd [--headless] [--seed 3]   # Isaac Sim 6.2, Windows
     ./python.sh walter_isaac_scene.py --urdf /tmp/walter_isaac.urdf --gripper-link gripper_body              # old 5.x path
 
 What it builds:
@@ -33,12 +33,12 @@ src.add_argument("--usd", help="saved robot USD (FR3 WMS + AG-105-145 imported f
                  "the recommended path on Isaac Sim 6.x, see the tutorial Step 1.3")
 src.add_argument("--urdf", help="legacy Isaac Sim 5.x path: import a URDF with the old URDF commands")
 parser.add_argument("--robot-prim", default="/World/fr3",
-                    help="with --usd: where to reference the robot (its articulation root must be this prim or "
-                         "--articulation-root)")
+                    help="with --usd: where to reference the robot USD; the articulation root is found under it")
 parser.add_argument("--articulation-root", default=None,
-                    help="prim with ArticulationRootAPI if it is not --robot-prim (check the Property panel)")
+                    help="override the auto-detected prim with ArticulationRootAPI (check the Property panel)")
 parser.add_argument("--gripper-link", default="gripper_base_link",
-                    help="prim path of the link the wrist camera hangs from, relative to --robot-prim (or to the "
+                    help="link the wrist camera hangs from: a bare name is searched for under --robot-prim, a path is "
+                         "relative to --robot-prim (or to the "
                          "articulation root with --urdf); check the Stage panel, newer importers may nest links "
                          "deeper. gripper_body for the old placeholder cell")
 parser.add_argument("--headless", action="store_true")
@@ -75,12 +75,41 @@ world.scene.add_default_ground_plane()
 stage = omni.usd.get_context().get_stage()
 
 # --- robot ------------------------------------------------------------------------------------
+def _find_articulation_root(top):
+    """The 6.x URDF importer puts ArticulationRootAPI on a prim nested under the reference
+    (e.g. .../Geometry/bench_mount/base_link), not on the referenced prim itself. Find it."""
+    from pxr import Usd, UsdPhysics
+    top_prim = stage.GetPrimAtPath(top)
+    if not top_prim.IsValid() or not top_prim.GetChildren():
+        raise SystemExit(f"{top} is empty after referencing {args.usd}. Open the USD in Isaac Sim, right-click "
+                         "the robot's top prim and choose Set as Default Prim, then save it and run again.")
+    roots = [p.GetPath().pathString for p in Usd.PrimRange(top_prim, Usd.TraverseInstanceProxies())
+             if p.HasAPI(UsdPhysics.ArticulationRootAPI)]
+    if not roots:
+        raise SystemExit(f"No prim under {top} has an Articulation Root. In the USD, select the robot's top prim, "
+                         "Add > Physics > Articulation Root, save, and run again (or pass --articulation-root).")
+    if len(roots) > 1:
+        print(f"[walter] several articulation roots under {top}: {roots}; using the first")
+    return roots[0]
+
+
+def _find_link(top, name):
+    """Return the prim path of the first prim called `name` under `top` (links nest deeply in 6.x)."""
+    from pxr import Usd
+    if "/" in name:
+        return f"{top}/{name}"
+    for p in Usd.PrimRange(stage.GetPrimAtPath(top), Usd.TraverseInstanceProxies()):
+        if p.GetName() == name:
+            return p.GetPath().pathString
+    raise SystemExit(f"No prim named {name} under {top}; pass the full path with --gripper-link")
+
+
 if args.usd:
     # Isaac Sim 6.x: import fr3wms_ag145_cell.urdf once in the GUI (Base Type: Fixed), set drives and
     # colliders, save as USD, then reference it here. The bench mount is baked into that URDF.
     from isaacsim.core.utils.stage import add_reference_to_stage  # deprecated in 6.x but still works
     add_reference_to_stage(usd_path=args.usd, prim_path=args.robot_prim)
-    robot_path = args.articulation_root or args.robot_prim
+    robot_path = args.articulation_root or _find_articulation_root(args.robot_prim)
 else:
     _, cfg = omni.kit.commands.execute("URDFCreateImportConfig")
     cfg.merge_fixed_joints = False      # keep tcp / camera frames
@@ -134,7 +163,8 @@ def make_camera(path, translate, rotate_xyz_deg):
 # Scene camera: front of the bench looking back at the work area (same view as the spill PoC webcam).
 scene_cam = make_camera("/World/scene_camera", (0.95, 0.0, BENCH_TOP + 0.6), (55.0, 0.0, 90.0))
 # Wrist camera: child of the gripper body so it moves with the tool. USD cameras look down -Z.
-wrist_cam = make_camera(f"{args.robot_prim if args.usd else robot_path}/{args.gripper_link}/wrist_camera", (0.045, 0.0, 0.03), (0.0, 180.0, 0.0))
+wrist_link = _find_link(args.robot_prim, args.gripper_link) if args.usd else f"{robot_path}/{args.gripper_link}"
+wrist_cam = make_camera(f"{wrist_link}/wrist_camera", (0.045, 0.0, 0.03), (0.0, 180.0, 0.0))
 
 # --- ROS 2 graph -----------------------------------------------------------------------------
 keys = og.Controller.Keys

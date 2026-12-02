@@ -18,21 +18,35 @@ Isaac Sim 5.x on Ubuntu 24.04 with ROS 2 Jazzy (Isaac Sim 5 supports Humble and 
 GPU is required. A 24 GB card is comfortable for the sim; GR00T fine-tuning wants a separate
 40 GB+ GPU or a cloud node.
 
-## Run on Isaac Sim 6.x with the FR3 WMS + AG-105-145 (current setup)
+## Run on Isaac Sim 6.2 with the FR3 WMS + AG-105-145 (current setup, Windows)
 
 1. Import `controls/fr3wms_ag145_description/urdf/fr3wms_ag145_cell.urdf` once in the GUI (Base Type: Fixed),
-   set the joint drives and colliders, and save it as `~/walter_sim/usd/fr3wms_ag145.usd`. The tutorial's
-   Step 1.3 walks through it. The cell URDF bolts the arm to the bench at 0.90 m, yawed 180 deg.
-2. Start the scene from that USD:
+   set the joint drives and colliders, and save it next to the `urdf` folder as
+   `controls/fr3wms_ag145_description/fr3wms_ag145.usd` (any name works; use yours in the command below).
+   The tutorial's Step 1.3 walks through it. The cell URDF bolts the arm to the bench at 0.90 m, yawed 180 deg.
+2. Start the scene from the repo root in Command Prompt. On Windows the launcher is `python.bat`
+   (`python.sh` is the Linux one); replace `C:\isaacsim` with the folder you unzipped Isaac Sim into:
 
-```bash
-~/isaacsim/python.sh walter_isaac_scene.py --usd ~/walter_sim/usd/fr3wms_ag145.usd --seed 1
-# if the console says the articulation root or wrist link is not found, look the prims up in the
-# Stage panel and pass --articulation-root /World/fr3/<...> and/or --gripper-link <...>/gripper_base_link
+```bat
+C:\isaacsim\python.bat controls\sim\isaac\walter_isaac_scene.py --usd controls\fr3wms_ag145_description\fr3wms_ag145.usd --seed 1
 ```
 
+The Isaac Sim 6.x importer nests the links under `Geometry/bench_mount`, so if the console says the wrist link is not
+found, pass the full path (relative to `/World/fr3`):
+
+```bat
+--gripper-link Geometry/bench_mount/base_link/shoulder_Link/upperarm_Link/forearm_Link/wrist1_Link/wrist2_Link/wrist3_Link/gripper_base_link
+```
+
+If it says the articulation root is not found, look for the prim with Articulation Root in the Property
+panel and pass `--articulation-root /World/fr3/<...>`.
+
+Isaac's `python.bat` ships its own ROS 2 Jazzy libraries, so Windows needs no ROS install. The controls
+stack (`bringup.launch.py`) runs on Ubuntu: WSL2 on the same PC (set `networkingMode=mirrored` in
+`%UserProfile%\.wslconfig` so ROS 2 topics reach Windows) or a Linux machine on the same network.
+
 Isaac Sim 6 deprecates `isaacsim.core.api/prims/utils` and a few ROS 2 node inputs this script uses
-(`targetPrim`, `targetPrims`, `frameSkipCount`). They still work in 6.1, so expect deprecation warnings,
+(`targetPrim`, `targetPrims`, `frameSkipCount`). NVIDIA's 6.2 docs still list them as deprecated (removal planned for a later release), so expect deprecation warnings,
 not errors. The ROS side still needs the joint-name changes in the tutorial's Step 1.5 (`j1..j6`,
 `finger_joint`) before `bringup.launch.py` drives this robot.
 
