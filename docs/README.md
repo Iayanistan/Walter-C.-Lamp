@@ -1,11 +1,11 @@
 # Walter Sprint Tracker (standalone)
 
-The team's sprint task tracker as its own website: GitHub Pages hosts the page, Firebase handles Google sign-in and the live database. Every open copy updates within a second or two when anyone changes something.
+The team's sprint task tracker as its own website: GitHub Pages hosts the page, Firebase handles Google and Microsoft sign-in and the live database. Every open copy updates within a second or two when anyone changes something.
 
 Files:
 - `index.html`: the whole app
 - `firebase-config.js`: your Firebase web app config (public by design)
-- `firestore.rules`: database security rules. Only Google accounts listed in the `allow` collection can read or write.
+- `firestore.rules`: database security rules. Only Google or Microsoft accounts listed in the `allow` collection can read or write.
 
 ## One-time setup
 
@@ -31,3 +31,17 @@ Files:
 - Any allowed teammate can edit data, including the allowlist. Only the PM sees the management screens, but that is an interface choice, not a lock.
 - The Spark (free) plan covers this team's usage.
 - Automatic deadline emails would need a scheduled Cloud Function, which requires the pay-as-you-go Blaze plan. Until then, the app uses in-app alerts and click-to-email buttons.
+
+## Microsoft (school or work) sign-in
+
+1. Go to [portal.azure.com](https://portal.azure.com), signed in with your school/work Microsoft account → **App registrations** → **New registration**.
+   - Name: Walter Sprint Tracker
+   - Supported account types: **Accounts in this organizational directory only** (single tenant, so only your organization's accounts can sign in)
+   - Redirect URI: Web, `https://walter-sprint-tracker.firebaseapp.com/__/auth/handler`
+2. On the app's Overview, copy the **Application (client) ID** and **Directory (tenant) ID**. Under **Certificates & secrets** → **New client secret**, copy the secret's **Value** (shown only once).
+3. Firebase console → Authentication → Sign-in method → Add new provider → **Microsoft** → Enable, paste the client ID and secret → Save.
+4. Because the app is single tenant, set the tenant: in Firebase's Microsoft provider there is no tenant field, so the page's sign-in button must send it. Put the Directory (tenant) ID into `MS_TENANT` in `firebase-config.js`.
+5. Publish the updated `firestore.rules` (Firestore → Rules → paste → Publish). Microsoft emails arrive marked "unverified" in Firebase, so the rules trust them only for the Microsoft provider.
+6. In Manage sprint → Team, enter each teammate's school/work email and Save.
+
+If teammates see "Need admin approval", your organization blocks user consent for new apps. Ask IT to grant admin consent for the app, or have that person use Google until then.

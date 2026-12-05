@@ -150,7 +150,7 @@ aside{border-right:1px solid var(--gline)}
 <main id="main"><p class="empty" id="loading">Loading…</p></main></div>
 <div id="modal"></div>
 <script type="module">
-import {FIREBASE_CONFIG} from './firebase-config.js';
+import * as CFG from './firebase-config.js';const FIREBASE_CONFIG=CFG.FIREBASE_CONFIG;
 const V='13.4.0',G=`https://www.gstatic.com/firebasejs/${V}/`;
 const main=document.getElementById('main');
 if(!window.__mockBackend){
@@ -166,9 +166,13 @@ if(!window.__mockBackend){
  const db={doc:p=>dref(F.doc(fs,p)),collection:p=>cref(F.collection(fs,p)),
   batchSet:async ops=>{for(let i=0;i<ops.length;i+=400){const b=F.writeBatch(fs);for(const [p,d] of ops.slice(i,i+400))b.set(F.doc(fs,p),d);await b.commit()}}};
  A.onAuthStateChanged(auth,async u=>{
-  if(!u){main.innerHTML='<div style="max-width:440px;margin:12vh auto 0;text-align:center"><h1>Walter Sprint Tracker</h1><p class="sub">Sign in with the Google account your PM added to the team.</p><div class="acts" style="justify-content:center;margin-top:24px"><button class="btn pri" id="signin">Sign in with Google</button></div></div>';
-   document.getElementById('signin').onclick=()=>A.signInWithPopup(auth,new A.GoogleAuthProvider()).catch(e=>{if(e.code==='auth/popup-blocked')A.signInWithRedirect(auth,new A.GoogleAuthProvider())});return}
-  const email=(u.email||'').toLowerCase();
+  if(!u){main.innerHTML='<div style="max-width:440px;margin:12vh auto 0;text-align:center"><h1>Walter Sprint Tracker</h1><p class="sub">Sign in with the account your PM added to the team.</p><div class="acts" style="justify-content:center;margin-top:24px;flex-direction:column;align-items:stretch;gap:12px"><button class="btn pri" id="signinMs">Sign in with Microsoft (school or work)</button><button class="btn" id="signin">Sign in with Google</button></div><p class="sub" id="signErr" role="alert" style="margin-top:16px"></p></div>';
+   const go=prov=>A.signInWithPopup(auth,prov).catch(e=>{if(e.code==='auth/popup-blocked')return A.signInWithRedirect(auth,prov);
+    const m={'auth/account-exists-with-different-credential':'That email already signed in here with the other button. Use that one instead.','auth/popup-closed-by-user':'','auth/cancelled-popup-request':''};
+    document.getElementById('signErr').textContent=e.code in m?m[e.code]:'Sign-in failed ('+e.code+'). If your organization asks for admin approval, use Google for now and tell your PM.'});
+   document.getElementById('signin').onclick=()=>go(new A.GoogleAuthProvider());
+   document.getElementById('signinMs').onclick=()=>{const p=new A.OAuthProvider('microsoft.com');p.setCustomParameters(CFG.MS_TENANT?{prompt:'select_account',tenant:CFG.MS_TENANT}:{prompt:'select_account'});go(p)};return}
+  const email=(u.email||u.providerData.map(x=>x.email).find(Boolean)||'').toLowerCase();
   window.__setBackend({db,email,signOut:()=>A.signOut(auth),user:{id:async()=>u.uid,isOwner:async()=>{try{return !!(await F.getDoc(F.doc(fs,'allow/'+email))).data()?.admin}catch(e){return false}}}});
  });
  }
@@ -288,7 +292,7 @@ function vManage(){
   <label class="wide">Teams channel link<input type="url" name="teamsUrl" value="${esc(c.teamsUrl||'')}" placeholder="https://teams.microsoft.com/…"></label>
   <label class="wide">Sprint goals, one per line, starting with the goal number<textarea name="goals">${esc((c.goals||[]).map(g=>g.text).join('\n'))}</textarea></label>
   <div class="acts wide"><button class="btn pri">Save sprint</button></div></form></div>
-  <div class="card"><h2>Team</h2>${mk.map(k=>{const m=S.members[k];return `<form class="form" data-mem="${esc(k)}" style="margin-bottom:16px;align-items:end"><label>Name<input name="name" value="${esc(m.name)}"></label><label>Google sign-in email<input type="email" name="email" value="${esc(m.email||'')}"></label><label>Role<input name="role" value="${esc(m.role||'')}"></label><div class="acts"><button class="btn sm">Save</button>${m.userId?`<button type="button" class="btn sm" data-unlink="${esc(k)}">Unlink login</button>`:'<small class="sub">Login not linked</small>'}</div></form>`}).join('')}
+  <div class="card"><h2>Team</h2>${mk.map(k=>{const m=S.members[k];return `<form class="form" data-mem="${esc(k)}" style="margin-bottom:16px;align-items:end"><label>Name<input name="name" value="${esc(m.name)}"></label><label>Sign-in email (Microsoft or Google)<input type="email" name="email" value="${esc(m.email||'')}"></label><label>Role<input name="role" value="${esc(m.role||'')}"></label><div class="acts"><button class="btn sm">Save</button>${m.userId?`<button type="button" class="btn sm" data-unlink="${esc(k)}">Unlink login</button>`:'<small class="sub">Login not linked</small>'}</div></form>`}).join('')}
   <form class="acts" id="fMem"><input name="name" placeholder="New member's full name" required><button class="btn sm">Add member</button></form></div>
   <div class="card"><h2>Upload the sprint plan</h2><p class="sub">Upload a new Sprint Plan or Quarter Goals .docx at any time. Tasks are matched by number, so finished tasks keep their completion records.</p><div class="acts" style="margin-top:12px"><button class="btn pri" data-tab="upload">Open the uploader</button></div></div><div class="card danger-card"><h2>Change project manager</h2><p class="sub">Picking a new PM ends ${esc(c.name)}: its plan, goals and tasks move to Past sprints, and you'll be asked for the new Sprint Plan and Quarter Goals. Unfinished tasks can be brought forward from Past sprints.</p>
   <form class="acts" id="fPM" style="margin-top:12px"><select name="pm" aria-label="New project manager">${mk.map(k=>`<option value="${esc(k)}" ${k===c.pm?'selected':''}>${esc(name(k))}${k===c.pm?' (current PM)':''}</option>`).join('')}</select><button class="btn warn">Start the next sprint with this PM</button></form></div>`}

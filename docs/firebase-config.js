@@ -8,3 +8,7 @@ export const FIREBASE_CONFIG = {
   messagingSenderId: "482651025666",
   appId: "1:482651025666:web:04319ee1c03b7158e2d21b",
 };
+
+// Microsoft sign-in: your organization's Directory (tenant) ID from the Azure app registration.
+// Leave empty only if the Azure app allows accounts from any organization.
+export const MS_TENANT = "";
