@@ -1,0 +1,15 @@
+rules_version = '2';
+// Only signed-in Google accounts listed in the "allow" collection can read or write.
+// Each allow document's ID is a lowercase email. Bootstrap: create allow/<your email> with {admin: true} in the console.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function allowed() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/allow/$(request.auth.token.email.lower()));
+    }
+    match /{document=**} {
+      allow read, write: if allowed();
+    }
+  }
+}

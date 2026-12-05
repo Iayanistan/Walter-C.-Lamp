@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Walter Sprint Tracker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script>window.__backend=new Promise(r=>window.__setBackend=r);</script>
+<style>
+/* VOICE: friendly team work board, colourful and quick to scan, nothing to learn.
+   IDEA: a shared work board: colour-coded goal groups, status pills you click, owner avatars, a progress strip per group.
+   PICTURE: the board itself, at the top under a short greeting, with stat cards above the person's own tasks.
+   COLOUR and TYPE: soft grey canvas, white board cards, blue primary, status greens/oranges/reds; Figtree throughout.
+   LAYOUT: left sidebar with sections and the signed-in person; board on the right; sidebar becomes a top bar on phones. */
+:root{color-scheme:light dark;--bg:light-dark(#f5f6fa,#16181f);--panel:light-dark(#fff,#1f222b);--ink:light-dark(#2a2d3a,#e9ebf2);--sl:light-dark(#6b6f80,#9da2b3);--ln:light-dark(#e4e6ee,#30343f);--hov:light-dark(#f1f3f9,#262a35);--pri:#2f5ce6;--done:#0b7a45;--work:#a85a00;--stuck:#c4283c;--todo:#5f6676;--doc:#7a3cc4;--soon:#b84a00;--prit:light-dark(#2f5ce6,#a8c0ff);--glass:light-dark(rgba(255,255,255,.55),rgba(24,28,40,.55));--glass2:light-dark(rgba(255,255,255,.40),rgba(24,28,40,.40));--gline:light-dark(rgba(255,255,255,.80),rgba(255,255,255,.14));--gshadow:0 8px 32px light-dark(rgba(40,50,90,.12),rgba(0,0,0,.35))}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+.app{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:100vh}
+aside{background:var(--panel);border-right:1px solid var(--ln);padding:20px 14px;display:flex;flex-direction:column;gap:6px;position:sticky;top:0;height:100vh}
+.logo{display:flex;align-items:center;gap:8px;font-weight:700;font-size:17px;padding:0 8px 16px}
+.logo i{width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,#2f5ce6,#7a3cc4);display:grid;place-items:center;color:#fff;font-style:normal;font-size:15px}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav button{display:flex;align-items:center;gap:10px;border:0;background:none;padding:10px 12px;border-radius:9px;font-weight:600;font-size:15px;cursor:pointer;text-align:left;min-height:42px;color:var(--ink)}
+.nav button:hover{background:var(--hov)}.nav button[aria-current=true]{background:light-dark(#e8eeff,#26314f);color:var(--prit)}
+.nav svg{width:19px;height:19px;flex:none}
+.badge{margin-left:auto;background:var(--stuck);color:#fff;border-radius:10px;font-size:12px;padding:0 7px;line-height:20px}
+.me{margin-top:auto;border-top:1px solid var(--ln);padding:14px 8px 0;display:grid;gap:8px;font-size:13px;color:var(--sl)}
+.me b{color:var(--ink);font-size:14px}.me .row{display:flex;gap:10px;align-items:center}
+.av{width:30px;height:30px;border-radius:50%;display:inline-grid;place-items:center;color:#fff;font-weight:700;font-size:12px;flex:none}
+.av.lg{width:36px;height:36px;font-size:14px}
+main{padding:32px clamp(16px,3vw,40px) 64px;max-width:1280px;width:100%}
+h1{font-size:clamp(32px,4.2vw,48px);line-height:1.15;margin:0 0 8px;font-weight:700;text-wrap:balance;letter-spacing:-.01em}
+h2{font-size:20px;line-height:1.2;margin:32px 0 16px;font-weight:700}
+.sub{color:var(--sl);margin:0}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(176px,1fr));gap:16px;margin:24px 0 8px}
+.stat{background:var(--panel);border:1px solid var(--ln);border-radius:14px;padding:16px 24px;display:grid;gap:2px}
+.stat b{font-size:32px;line-height:1.15;font-weight:700}.stat span{color:var(--sl);font-size:14px;font-weight:500}
+.stat.hot{background:linear-gradient(135deg,#b84a00,#c4283c);color:#fff;border:0}.stat.hot span{color:#fff;opacity:.9}
+.board{background:var(--panel);border:1px solid var(--ln);border-radius:14px;margin-top:16px;overflow:hidden}
+.ghead{display:flex;align-items:center;gap:10px;padding:14px 16px 10px;cursor:pointer;list-style:none}
+.ghead::-webkit-details-marker{display:none}
+.ghead .t{font-weight:700;font-size:15px;color:var(--gc);line-height:1.35}
+.ghead .n{color:var(--sl);font-size:13px;white-space:nowrap;margin-left:auto;flex:none}.ghead .t{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.mdue{display:none;margin-top:6px}.mdue .pill{display:inline-block;width:auto;min-height:0;padding:2px 8px}
+.chev{width:16px;height:16px;flex:none;color:var(--gc);transition:transform .15s}details[open] .chev{transform:rotate(90deg)}
+.thead,.trow{display:grid;grid-template-columns:6px 44px minmax(0,1fr) 120px 140px 130px 64px 120px;align-items:center}
+.thead{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--sl);border-top:1px solid var(--ln);border-bottom:1px solid var(--ln)}
+.thead>div,.trow>div{padding:8px 10px}.thead>div:nth-child(n+4){text-align:center}
+.trow{border-bottom:1px solid var(--ln);min-height:52px}.trow:hover{background:var(--hov)}
+.edge{align-self:stretch;background:var(--gc);padding:0!important}
+.chk{width:20px;height:20px;accent-color:var(--done);cursor:pointer;display:block;margin:auto}
+.task .txt{max-width:60ch;display:inline}.task .num{font-weight:700;margin-right:6px;color:var(--sl)}.task.done .txt{color:var(--sl);text-decoration:line-through}
+.cell{text-align:center;font-size:13px}
+.pill{display:block;width:100%;border:0;border-radius:6px;padding:7px 6px;font-size:13px;font-weight:600;color:#fff;text-align:center;white-space:nowrap;min-height:34px;line-height:20px}
+select.pill{appearance:none;cursor:pointer;text-align-last:center}select.pill option{color:#222;background:#fff}
+.s-done{background:var(--done)}.s-working{background:var(--work)}.s-stuck{background:var(--stuck)}.s-todo{background:var(--todo)}
+.d-late{background:var(--stuck)}.d-soon{background:var(--soon)}.d-ok{background:transparent;color:var(--ink);font-weight:500}.d-done{background:transparent;color:var(--sl);font-weight:500}
+.p-doc{background:var(--doc)}.p-ok{background:var(--done)}.p-none{background:transparent;color:var(--sl);font-weight:400}
+a.pill{text-decoration:none}
+.ownr{display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px}
+.docrow{grid-column:3/-1;display:flex;gap:8px;padding:0 10px 10px!important;flex-wrap:wrap}
+.docrow input{flex:1 1 260px}
+.prog{display:flex;height:8px;border-radius:4px;overflow:hidden;margin:10px 16px 14px;background:var(--hov)}.prog i{display:block;height:100%}
+input,select:not(.pill),textarea{border:1px solid var(--ln);background:var(--panel);border-radius:9px;padding:9px 12px;font-size:16px;min-height:42px}
+textarea{width:100%;min-height:140px}
+.btn{border:1px solid var(--ln);background:var(--panel);border-radius:9px;padding:8px 16px;font-weight:600;font-size:14px;cursor:pointer;min-height:40px}
+.btn:hover{background:var(--hov)}.btn.pri{background:var(--pri);border-color:var(--pri);color:#fff}.btn.pri:hover{filter:brightness(1.08)}
+.btn.sm{min-height:32px;padding:4px 12px;font-size:13px}.btn.ghost{border-color:transparent;background:none;color:var(--sl)}
+:focus-visible{outline:3px solid var(--pri);outline-offset:2px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:16px 0 8px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--ln);background:var(--panel);border-radius:20px;padding:5px 12px 5px 5px;display:flex;align-items:center;gap:7px;font-weight:600;font-size:13px;cursor:pointer;min-height:38px}
+.chip.noav{padding-left:12px}.chip[aria-pressed=true]{border-color:var(--prit);background:light-dark(#e8eeff,#26314f);color:var(--prit)}
+.chip .av{width:26px;height:26px;font-size:11px}
+.search{margin-left:auto;flex:0 1 260px}
+.people{display:grid;grid-template-columns:repeat(auto-fit,minmax(208px,1fr));gap:16px;margin-top:24px}
+.person{background:var(--panel);border:1px solid var(--ln);border-radius:14px;padding:14px 16px;display:grid;gap:8px}
+.person .row{display:flex;align-items:center;gap:10px}.person small{color:var(--sl)}
+.track{height:8px;background:var(--hov);border-radius:4px;overflow:hidden}.track i{display:block;height:100%;background:var(--done)}
+.card{background:var(--panel);border:1px solid var(--ln);border-radius:14px;padding:24px;margin-top:16px}
+.card h2{margin-top:0}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}
+.form label{display:grid;gap:5px;font-size:13px;font-weight:600;color:var(--sl)}.form .wide{grid-column:1/-1}
+.acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.note{display:flex;gap:12px;align-items:center;padding:14px 16px;border-bottom:1px solid var(--ln)}.note:last-child{border:0}
+.note .body{flex:1}.note small{color:var(--sl)}.note.unread{background:light-dark(#f3f6ff,#1e2436)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--pri);flex:none}
+.empty{color:var(--sl);padding:28px 16px;text-align:center}
+.claim{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:20px}
+.claim button{display:flex;gap:12px;align-items:center;padding:16px;border-radius:14px;border:1px solid var(--ln);background:var(--panel);cursor:pointer;font-weight:700;font-size:16px}
+.claim button:hover{border-color:var(--pri)}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#2a2d3a;color:#fff;padding:12px 18px;border-radius:12px;max-width:min(92vw,560px);z-index:9;box-shadow:0 10px 30px #0003}
+.toast a{color:#a8c0ff}.toast{border:1px solid rgba(255,255,255,.18)}
+
+.paper{background:#fff;color:#111;max-width:940px;margin:18px auto 0;padding:clamp(18px,4vw,56px);border-radius:6px;box-shadow:0 2px 14px #0002;font:14px/1.45 Calibri,Carlito,"Segoe UI",Figtree,sans-serif}
+.paper h3{font-size:22px;margin:0 0 6px;font-weight:700}.paper .hl{margin:0 0 14px}.paper .hl b{margin-right:6px}.paper .hl span{margin-right:22px}
+.paper table{width:100%;border-collapse:collapse;margin:0 0 18px;table-layout:fixed}
+.paper td,.paper th{border:1px solid #444;padding:5px 7px;vertical-align:top;text-align:left;overflow-wrap:anywhere}
+.paper th{background:#d9e2f3;font-weight:700}.paper .gh{background:#b4c6e7;font-weight:700}
+.paper .done td{background:#e2f0d9}.paper .miss td.st{color:#c00;font-weight:700}.paper .num{text-align:center}
+.paper .lbl{font-weight:700;margin:12px 0 6px}
+.doctabs{display:flex;gap:6px;flex-wrap:wrap;margin-top:16px}
+.drops{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-top:14px}
+.drop{border:2px dashed var(--ln);border-radius:14px;padding:22px;text-align:center;cursor:pointer;background:var(--panel);display:grid;gap:6px;place-items:center;min-height:150px}
+.drop.over{border-color:var(--pri);background:light-dark(#eef2ff,#1e2436)}.drop.ok{border-style:solid;border-color:var(--done)}
+.drop b{font-size:16px}.drop small{color:var(--sl)}
+.banner{background:linear-gradient(135deg,#2f5ce6,#7a3cc4);color:#fff;border-radius:14px;padding:16px 20px;display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:18px}
+.banner .btn{background:#fff;color:#3366ff;border:0}
+.warn{color:var(--stuck);font-size:14px}
+.modal{position:fixed;inset:0;background:#0006;display:grid;place-items:center;z-index:8;padding:16px}
+.modal>div{background:var(--panel);border-radius:16px;padding:24px;width:min(460px,100%);display:grid;gap:14px;box-shadow:0 20px 50px #0004}
+.modal h2{margin:0}
+.sprints{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:18px}
+.sp{background:var(--panel);border:1px solid var(--ln);border-radius:14px;padding:16px;text-align:left;cursor:pointer;display:grid;gap:6px}
+.sp[aria-pressed=true]{border-color:var(--pri);box-shadow:0 0 0 2px var(--pri)}.sp b{font-size:17px}.sp small{color:var(--sl)}
+.fin{font-size:12px;color:var(--sl);margin-top:4px}
+
+/* Glassmorphism: colourful fixed backdrop, frosted panels. Text stays on >=4.5:1 grounds (WCAG AA); the Word-style paper stays solid. */
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:
+ radial-gradient(38vmax 38vmax at 4% 6%,light-dark(rgba(90,130,255,.42),rgba(60,100,255,.38)) 0,transparent 70%),
+ radial-gradient(34vmax 34vmax at 96% 4%,light-dark(rgba(60,190,220,.34),rgba(30,150,200,.30)) 0,transparent 70%),
+ radial-gradient(40vmax 40vmax at 60% 104%,light-dark(rgba(70,200,160,.32),rgba(20,140,120,.28)) 0,transparent 70%),
+ radial-gradient(26vmax 26vmax at 30% 55%,light-dark(rgba(120,140,255,.18),rgba(70,90,200,.16)) 0,transparent 70%),var(--bg)}
+aside,.board,.stat:not(.hot),.card,.person,.sp,.drop,.claim button,.chip,.btn:not(.pri):not(.ghost),.modal>div,input,select:not(.pill),textarea,.toast{background:var(--glass);-webkit-backdrop-filter:blur(24px) saturate(140%);backdrop-filter:blur(24px) saturate(140%);border-color:var(--gline)}
+aside{border-right:1px solid var(--gline)}
+.board,.stat,.card,.person,.sp,.modal>div,aside{box-shadow:var(--gshadow),inset 0 1px 0 light-dark(rgba(255,255,255,.9),rgba(255,255,255,.10))}
+.stat.hot{box-shadow:0 8px 28px rgba(196,40,60,.35)}
+.thead,.trow{border-color:light-dark(rgba(40,50,90,.10),rgba(255,255,255,.08))}
+.trow:hover,.nav button:hover,.btn:hover{background:light-dark(rgba(255,255,255,.55),rgba(255,255,255,.06))}
+.nav button[aria-current=true],.chip[aria-pressed=true]{background:light-dark(rgba(47,92,230,.12),rgba(120,150,255,.18))}
+.note.unread{background:light-dark(rgba(47,92,230,.07),rgba(120,150,255,.10))}
+.prog,.track{background:light-dark(rgba(40,50,90,.08),rgba(255,255,255,.08))}
+.toast{background:rgba(30,34,46,.82);color:#fff}
+.modal{background:rgba(20,24,40,.35);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+.d-ok{color:var(--ink)}.p-none{color:var(--sl)}
+.danger{border-top:1px solid var(--gline);margin-top:20px;padding-top:16px}
+.btn.warn{color:var(--stuck);border-color:color-mix(in srgb,var(--stuck) 40%,transparent)}
+.steps{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 4px;padding:0;list-style:none;counter-reset:st}
+.steps li{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:var(--sl);padding:6px 14px 6px 6px;border-radius:20px;background:var(--glass2);border:1px solid var(--gline)}
+.steps li::before{counter-increment:st;content:counter(st);width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--todo);color:#fff;font-size:12px}
+.steps li.on{color:var(--ink)}.steps li.on::before{background:var(--pri)}.steps li.ok::before{content:"✓";background:var(--done)}
+@media(prefers-reduced-transparency:reduce){aside,.board,.stat:not(.hot),.card,.person,.sp,.drop,.claim button,.chip,.btn:not(.pri):not(.ghost),.modal>div,input,select:not(.pill),textarea{background:var(--panel);backdrop-filter:none;-webkit-backdrop-filter:none}}
+
+/* G2-continuous corners: squircle where the browser supports corner-shape; plain rounded corners elsewhere */
+@supports (corner-shape:squircle){*,*::before,*::after{corner-shape:squircle}.av,.dot,.chk{corner-shape:round}.board,.stat,.card,.person,.sp,.drop,.claim button,.banner{border-radius:20px}.modal>div{border-radius:26px}.pill,.btn,.nav button,input,select,textarea{border-radius:12px}.chip{border-radius:22px}}
+@media(max-width:1000px){.thead,.trow{grid-template-columns:6px 40px minmax(0,1fr) 120px 120px}.c-own,.c-hrs,.c-doc{display:none}}
+@media(max-width:760px){.app{grid-template-columns:1fr}aside{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;padding:10px 12px;border-right:0;border-bottom:1px solid var(--ln)}.logo{padding:0 8px 0 0}.nav{flex-direction:row;flex-wrap:wrap}.nav button span.l{display:none}.nav button{padding:8px 10px}.me{margin:0 0 0 auto;border:0;padding:0}.me .hint{display:none}.search{margin-left:0;flex:1 1 100%}}
+@media(max-width:560px){.thead{display:none}.trow{grid-template-columns:6px 40px minmax(0,1fr) 110px}.c-due{display:none}.mdue{display:block}}
+@media(prefers-reduced-motion:no-preference){.toast{animation:up .2s ease-out}@keyframes up{from{opacity:0;transform:translate(-50%,10px)}}.trow{transition:background .1s}}
+</style></head><body>
+<div class="app"><aside><div class="logo"><i>W</i>Walter Sprint Tracker</div><div class="nav" id="tabs"></div><div class="me" id="who"></div></aside>
+<main id="main"><p class="empty" id="loading">Loading…</p></main></div>
+<div id="modal"></div>
+<script type="module">
+import {FIREBASE_CONFIG} from './firebase-config.js';
+const V='13.4.0',G=`https://www.gstatic.com/firebasejs/${V}/`;
+const main=document.getElementById('main');
+if(!window.__mockBackend){
+ if(!FIREBASE_CONFIG||!FIREBASE_CONFIG.apiKey){main.innerHTML='<h1>Almost there</h1><p class="sub">Firebase isn\'t connected yet. Paste your web app config into docs/firebase-config.js.</p>'}
+ else{
+ const [{initializeApp},A,F]=await Promise.all([import(G+'firebase-app.js'),import(G+'firebase-auth.js'),import(G+'firebase-firestore.js')]);
+ const app=initializeApp(FIREBASE_CONFIG);const auth=A.getAuth(app);
+ const fs=F.initializeFirestore(app,{ignoreUndefinedProperties:true,localCache:F.persistentLocalCache({tabManager:F.persistentMultipleTabManager()})});
+ const wrapDoc=s=>({id:s.id,exists:s.exists(),data:()=>s.data(),metadata:s.metadata});
+ const wrapQ=q=>({docs:q.docs.map(wrapDoc),size:q.size,empty:q.empty,metadata:q.metadata});
+ const dref=r=>({id:r.id,path:r.path,get:async()=>wrapDoc(await F.getDoc(r)),set:d=>F.setDoc(r,d),update:d=>F.updateDoc(r,d),delete:()=>F.deleteDoc(r),onSnapshot:(n,e)=>F.onSnapshot(r,{includeMetadataChanges:false},s=>n(wrapDoc(s)),e),collection:p=>cref(F.collection(r,p))});
+ const cref=c=>({path:c.path,doc:id=>dref(id?F.doc(c,id):F.doc(c)),add:async d=>dref(await F.addDoc(c,d)),get:async()=>wrapQ(await F.getDocs(c)),onSnapshot:(n,e)=>F.onSnapshot(c,q=>n(wrapQ(q)),e)});
+ const db={doc:p=>dref(F.doc(fs,p)),collection:p=>cref(F.collection(fs,p)),
+  batchSet:async ops=>{for(let i=0;i<ops.length;i+=400){const b=F.writeBatch(fs);for(const [p,d] of ops.slice(i,i+400))b.set(F.doc(fs,p),d);await b.commit()}}};
+ A.onAuthStateChanged(auth,async u=>{
+  if(!u){main.innerHTML='<div style="max-width:440px;margin:12vh auto 0;text-align:center"><h1>Walter Sprint Tracker</h1><p class="sub">Sign in with the Google account your PM added to the team.</p><div class="acts" style="justify-content:center;margin-top:24px"><button class="btn pri" id="signin">Sign in with Google</button></div></div>';
+   document.getElementById('signin').onclick=()=>A.signInWithPopup(auth,new A.GoogleAuthProvider()).catch(e=>{if(e.code==='auth/popup-blocked')A.signInWithRedirect(auth,new A.GoogleAuthProvider())});return}
+  const email=(u.email||'').toLowerCase();
+  window.__setBackend({db,email,signOut:()=>A.signOut(auth),user:{id:async()=>u.uid,isOwner:async()=>{try{return !!(await F.getDoc(F.doc(fs,'allow/'+email))).data()?.admin}catch(e){return false}}}});
+ });
+ }
+}
+</script><div id="toast" class="toast" hidden role="status"></div>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const okUrl=u=>/^https:\/\/\S+$/.test(u||'');
+const S={cfg:null,members:{},tasks:{},notes:[],sprints:{},up:{},handed:false,docTab:'plan',past:null,uid:null,owner:false,me:null,fOwner:'all',fStat:'open',q:'',edit:null,loaded:0};
+let db=null,user=null,pending=false;
+const GCP=[['#2f5ce6','#8fb0ff'],['#7a3cc4','#c9a8ff'],['#007a7a','#5fd4d4'],['#b84a00','#ffa366'],['#c4283c','#ff8a95'],['#0b7a45','#5fd48f'],['#8a6500','#e6c35c'],['#4a55b0','#a8b0ff'],['#b0245f','#ff94c4'],['#1f7a70','#6fd6c8'],['#7a5545','#d8b29a']];
+const GC=GCP.map(([l,d])=>`light-dark(${l},${d})`);
+const AVC=['#3366ff','#e2445c','#00a6a6','#ff8a3d','#9d50dd','#00b86b','#ec407a','#5c6bc0'];
+const ST={todo:'Not started',working:'Working on it',stuck:'Stuck',done:'Done'};
+const ICON={mine:'<path d="M3 12l9-8 9 8M5 10v10h14V10"/>',all:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/>',inbox:'<path d="M4 4h16v12H15l-3 3-3-3H4z"/>',plan:'<path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h8M9 17h8"/>',past:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',manage:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>'};
+const svg=k=>`<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
+const tab=()=>(location.hash.slice(1)||'mine');
+const localDay=(d=new Date())=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const parseDay=s=>{const [y,m,d]=(s||'').split('-').map(Number);return y?new Date(y,m-1,d):null};
+const daysTo=s=>{const d=parseDay(s);if(!d)return 999;return Math.round((d-parseDay(localDay()))/864e5)};
+const fmtDay=s=>{const d=parseDay(s);return d?d.toLocaleDateString(undefined,{month:'short',day:'numeric'}):'No date'};
+const name=k=>k==='team'?'Entire team':S.members[k]?.name||k||'Someone';
+const first=k=>name(k).split(' ')[0];
+const initials=k=>name(k).split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase();
+const avColor=k=>AVC[Math.abs([...String(k)].reduce((h,c)=>h*31+c.charCodeAt(0)|0,7))%AVC.length];
+const av=(k,c='')=>`<span class="av ${c}" style="background:${avColor(k)}" title="${esc(name(k))}">${esc(initials(k))}</span>`;
+const pm=()=>S.cfg?.pm;
+const canManage=()=>!!S.me&&S.me===pm();
+const status=t=>t.done?'done':(ST[t.status]&&t.status!=='done'?t.status:'todo');
+const cur=()=>Object.entries(S.tasks).filter(([,t])=>t.sprint===S.cfg?.current).map(([id,t])=>({id,...t}));
+const numKey=n=>String(n).split('.').map(x=>isNaN(x)?x.charCodeAt(0)+1000:Number(x));
+const byNum=(a,b)=>{const x=numKey(a.num),y=numKey(b.num);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]??-1)-(y[i]??-1);if(d)return d}return 0};
+const remind=()=>Number(S.cfg?.remindDays??2);
+const soon=t=>!t.done&&daysTo(t.due)<=remind();
+const docMissing=t=>t.needsDoc&&!okUrl(t.docLink);
+const usDate=s=>{const d=parseDay(s);return d?`${d.getMonth()+1}/${d.getDate()}/${d.getFullYear()}`:''};
+const isoFromUS=s=>{const m=/(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s||'');return m?`${m[3]}-${m[1].padStart(2,'0')}-${m[2].padStart(2,'0')}`:''};
+const canUpload=()=>canManage()||S.handed;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function toast(html,ms=6000){const t=$('#toast');t.innerHTML=html;t.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>t.hidden=true,ms)}
+function mail(to,subj,body){const m=S.members[to];if(!m?.email)return '';return `<a href="mailto:${esc(m.email)}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}">email ${esc(first(to))}</a> (${esc(m.email)})`}
+function duePill(t){const d=daysTo(t.due);const c=t.done?'d-done':d<0?'d-late':d<=remind()?'d-soon':'d-ok';const w=t.done?'':d<0?` · ${-d}d late`:d===0?' · today':d===1?' · tmrw':'';return `<span class="pill ${c}">${esc(fmtDay(t.due))}${w}</span>`}
+function docPill(t){if(!t.needsDoc)return '<span class="pill p-none">–</span>';return okUrl(t.docLink)?`<a class="pill p-ok" href="${esc(t.docLink)}">Linked ✓</a>`:'<span class="pill p-doc">Needs doc</span>'}
+function row(t,gc){
+  const mine=t.owner===S.me,can=mine||canManage(),s=status(t);
+  const stSel=can?`<select class="pill s-${s}" data-status="${esc(t.id)}" aria-label="Status of ${esc(t.num)}">${Object.entries(ST).map(([k,l])=>`<option value="${k}" ${k===s?'selected':''}>${l}</option>`).join('')}</select>`:`<span class="pill s-${s}">${ST[s]}</span>`;
+  const nudge=soon(t)&&!mine&&S.members[t.owner]?.email?` · ${mail(t.owner,`Reminder: ${t.num} due ${fmtDay(t.due)}`,`Hi ${first(t.owner)},\n\nQuick reminder that task ${t.num} is due ${fmtDay(t.due)}:\n${t.text}\n\nTracker: ${location.href.split('#')[0]}`)}`:'';
+  const doc=t.needsDoc&&can&&!t.done&&!okUrl(t.docLink)?`<div class="docrow"><input data-doc="${esc(t.id)}" type="url" placeholder="Paste the Teams link to the finished document" value="${esc(t.docLink||'')}" aria-label="Teams link for ${esc(t.num)}"><button class="btn sm" data-savedoc="${esc(t.id)}">Save link</button></div>`:'';
+  return `<div class="trow" style="--gc:${gc}"><div class="edge"></div><div><input type="checkbox" class="chk" data-tick="${esc(t.id)}" ${t.done?'checked':''} ${can?'':'disabled'} aria-label="Mark ${esc(t.num)} done"></div>
+  <div class="task ${t.done?'done':''}"><span class="num">${esc(t.num)}</span><span class="txt">${esc(t.text)}</span>${nudge?`<small class="sub">${nudge}</small>`:''}${t.done?`<div class="fin">Finished ${esc(fmtDay(t.actualDate||(t.doneAt||'').slice(0,10)))}${t.actualHours!=null&&t.actualHours!==''?` · took ${esc(t.actualHours)} h`:' · hours not logged'}${can?` <button class="btn ghost sm" data-fin="${esc(t.id)}">Change</button>`:''}</div>`:''}${t.carriedFrom?'<div class="fin">Carried over from '+esc(S.sprints[t.carriedFrom]?.name||'a past sprint')+'</div>':''}<div class="mdue">${duePill(t)}</div>${canManage()?` <button class="btn ghost sm" data-edit="${esc(t.id)}">Edit</button>`:''}</div>
+  <div class="cell c-own"><span class="ownr">${av(t.owner)}${esc(first(t.owner))}</span></div><div class="cell">${stSel}</div><div class="cell c-due">${duePill(t)}</div><div class="cell c-hrs">${esc(t.hours)} h${t.done&&t.actualHours!=null&&t.actualHours!==''?`<br><small class="sub">${esc(t.actualHours)} h actual</small>`:''}</div><div class="cell c-doc">${docPill(t)}</div>${doc}</div>`}
+const thead=`<div class="thead"><div></div><div></div><div>Task</div><div class="c-own">Owner</div><div>Status</div><div class="c-due">Due</div><div class="c-hrs">Hours</div><div class="c-doc">Teams doc</div></div>`;
+function prog(rows){const n=rows.length||1,c={done:0,working:0,stuck:0,todo:0};rows.forEach(t=>c[status(t)]++);return `<div class="prog" title="${c.done} done, ${c.working} working, ${c.stuck} stuck, ${c.todo} not started">${['done','working','stuck','todo'].map(k=>`<i class="s-${k}" style="width:${c[k]/n*100}%"></i>`).join('')}</div>`}
+function group(title,rows,gc,open=true){return `<details class="board" style="--gc:${gc}" ${open?'open':''}><summary class="ghead"><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M9 6l6 6-6 6"/></svg><span class="t" title="${esc(title)}">${esc(title)}</span><span class="n">${rows.length} task${rows.length===1?'':'s'}</span></summary>${thead}${rows.map(t=>row(t,gc)).join('')}${prog(rows)}</details>`}
+function renderNav(){
+  const unread=S.notes.filter(n=>n.to===S.me&&!n.read).length;
+  const T=[['mine','My work'],['all','Team board'],['plan','Sprint plan'],['past','Past sprints'],['inbox','Inbox']];if(canManage())T.push(['manage','Manage sprint']);
+  const cur=tab();
+  $('#tabs').innerHTML=T.map(([k,l])=>`<button data-tab="${k}" aria-label="${l}" aria-current="${cur===k}">${svg(k)}<span class="l">${l}</span>${k==='inbox'&&unread?`<span class="badge">${unread}</span>`:''}</button>`).join('');
+  const viewAs=S.owner||!S.uid?`<select id="viewAs" aria-label="View as"><option value="">View as…</option>${Object.keys(S.members).map(k=>`<option value="${esc(k)}" ${k===S.me?'selected':''}>${esc(name(k))}</option>`).join('')}</select>`:'';
+  $('#who').innerHTML=`<button class="btn sm" id="signOut" style="justify-self:start">Sign out</button>`+(S.me?`<div class="row">${av(S.me,'lg')}<div><b>${esc(name(S.me))}</b><div>${S.me===pm()?'Project manager':esc(S.members[S.me]?.role||'Team member')}</div></div></div>`:'<span class="hint">Not linked yet</span>')+viewAs;
+}
+function vMine(){
+  if(!S.me)return vClaim();
+  const all=cur().filter(t=>t.owner===S.me).sort((a,b)=>(a.due||'').localeCompare(b.due||'')||byNum(a,b));
+  const open=all.filter(t=>!t.done),ds=open.filter(soon),rest=open.filter(t=>!soon(t)),done=all.filter(t=>t.done);
+  const hrs=open.reduce((s,t)=>s+Number(t.hours||0),0),docs=open.filter(docMissing).length;
+  const h=new Date().getHours(),hi=h<12?'Good morning':h<18?'Good afternoon':'Good evening';
+  return `<h1>${hi}, ${esc(first(S.me))}</h1><p class="sub">${esc(S.cfg.name)} runs ${esc(fmtDay(S.cfg.start))} to ${esc(fmtDay(S.cfg.end))} · ${Math.max(0,daysTo(S.cfg.end))} days left</p>
+  <div class="stats"><div class="stat ${ds.length?'hot':''}"><b>${ds.length}</b><span>Due within ${remind()} days</span></div><div class="stat"><b>${open.length}</b><span>Open tasks</span></div><div class="stat"><b>${hrs}</b><span>Planned hours left</span></div><div class="stat"><b>${docs}</b><span>Teams docs still needed</span></div></div>
+  ${ds.length?group('Due soon',ds,GC[3]):''}
+  ${rest.length?group(ds.length?'Coming up':'My open tasks',rest,GC[0]):(!ds.length?'<div class="board"><p class="empty">Nothing open. Enjoy it.</p></div>':'')}
+  ${done.length?group(`Done (${done.length})`,done,GC[5],false):''}`}
+function vClaim(){
+  const free=Object.entries(S.members).filter(([,m])=>!m.userId);
+  if(!S.uid)return `<h1>Who's using the tracker?</h1><p class="sub">Pick your name from "View as" in the sidebar.</p>`;
+  return `<h1>Welcome! Which one are you?</h1><p class="sub">Pick your name once and the tracker will open on your tasks from now on.</p><div class="claim">${free.map(([k,m])=>`<button data-claim="${esc(k)}">${av(k,'lg')}${esc(m.name)}</button>`).join('')||'<p class="empty">Every name is already linked. Ask the PM to unlink yours in Manage sprint.</p>'}</div>`}
+function vAll(){
+  const ts=cur(),goals=S.cfg.goals||[],q=S.q.toLowerCase();
+  const people=Object.keys(S.members).map(k=>{const m=ts.filter(t=>t.owner===k),tot=m.reduce((s,t)=>s+Number(t.hours||0),0),d=m.filter(t=>t.done).reduce((s,t)=>s+Number(t.hours||0),0);return `<div class="person"><div class="row">${av(k,'lg')}<div><b>${esc(name(k))}</b><br><small>${m.filter(t=>t.done).length} of ${m.length} tasks · ${d}/${tot} h</small></div></div><div class="track"><i style="width:${tot?Math.round(d/tot*100):0}%"></i></div></div>`}).join('');
+  const match=t=>(S.fOwner==='all'||t.owner===S.fOwner)&&({all:true,open:!t.done,done:t.done,soon:soon(t),doc:docMissing(t),stuck:status(t)==='stuck'}[S.fStat])&&(!q||(t.num+' '+t.text).toLowerCase().includes(q));
+  const f=ts.filter(match);
+  const ids=[...goals.map(g=>g.id),...new Set(f.map(t=>t.goal).filter(g=>!goals.some(x=>x.id===g)))];
+  const sect=ids.map((g,i)=>{const rows=f.filter(t=>t.goal===g).sort(byNum);if(!rows.length)return '';const gt=goals.find(x=>x.id===g);return group(gt?gt.text:(g==='A'?'Admin tasks':g||'Other'),rows,GC[i%GC.length])}).join('');
+  const done=ts.filter(t=>t.done).length;
+  const chip=(v,label,k)=>`<button class="chip ${k?'':'noav'}" data-fowner="${esc(v)}" aria-pressed="${S.fOwner===v}">${k?av(k):''}${esc(label)}</button>`;
+  const sc=(v,l)=>`<button class="chip noav" data-fstat="${v}" aria-pressed="${S.fStat===v}">${l}</button>`;
+  return `<h1>Team board</h1><p class="sub">${done} of ${ts.length} tasks done · PM ${esc(name(pm()))}${okUrl(S.cfg.teamsUrl)?` · <a href="${esc(S.cfg.teamsUrl)}">Open the Teams channel</a>`:''}</p>
+  <div class="people">${people}</div>
+  <div class="bar"><div class="chips">${chip('all','Everyone')}${Object.keys(S.members).map(k=>chip(k,first(k),k)).join('')}</div></div>
+  <div class="bar"><div class="chips">${sc('all','All')}${sc('open','Unfinished')}${sc('soon','Due soon or late')}${sc('stuck','Stuck')}${sc('doc','Needs Teams doc')}${sc('done','Done')}</div><input id="q" class="search" type="search" placeholder="Search tasks" value="${esc(S.q)}" aria-label="Search tasks"></div>
+  ${sect||'<div class="board"><p class="empty">No tasks match these filters.</p></div>'}`}
+function vInbox(){
+  const ns=S.notes.filter(n=>n.to===S.me).sort((a,b)=>(b.at||'').localeCompare(a.at||''));
+  const ds=cur().filter(t=>t.owner===S.me&&soon(t)).sort((a,b)=>a.due.localeCompare(b.due));
+  const items=[...ds.map(t=>`<div class="note unread"><span class="dot" style="background:${daysTo(t.due)<0?'var(--stuck)':'var(--soon)'}"></span><div class="body"><b>${esc(t.num)} is ${daysTo(t.due)<0?'overdue':'due '+esc(fmtDay(t.due))}</b><br><small>${esc(t.text)}</small></div></div>`),
+   ...ns.map(n=>`<div class="note ${n.read?'':'unread'}">${av(n.by)}<div class="body"><b>${esc(first(n.by))} finished ${esc(n.num)}</b><br><small>${esc(n.text)}</small></div><small>${esc(new Date(n.at).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}</small></div>`)];
+  return `<h1>Inbox</h1><p class="sub">${S.me===pm()?'Your deadlines, plus a note every time a teammate finishes a task.':'Your upcoming deadlines and notes for you.'}</p>
+  ${ns.some(n=>!n.read)?'<div class="bar"><button class="btn" id="readAll">Mark all read</button></div>':''}
+  <div class="board">${items.join('')||'<p class="empty">All caught up.</p>'}</div>`}
+function vManage(){
+  if(!canManage())return '<p class="empty">Only the PM can change the sprint.</p>';
+  const c=S.cfg,e=S.edit?S.tasks[S.edit]:null,mk=Object.keys(S.members);
+  const opt=(v,sel)=>`<option value="${esc(v)}" ${v===sel?'selected':''}>${esc(name(v))}</option>`;
+  return `<h1>Manage sprint</h1><p class="sub">Change the PM, goals, team and tasks, or start the next sprint.</p>
+  <div class="card" id="taskForm"><h2>${e?`Edit task ${esc(e.num)}`:'Add a task'}</h2><form class="form" id="fTask">
+  <label>Number<input name="num" value="${esc(e?.num||'')}" required placeholder="4.1.8"></label><label>Goal<select name="goal">${[...(c.goals||[]).map(g=>g.id),'A'].map(g=>`<option ${g===(e?.goal)?'selected':''}>${esc(g)}</option>`).join('')}</select></label>
+  <label>Owner<select name="owner">${mk.map(k=>opt(k,e?.owner)).join('')}</select></label><label>Hours<input type="number" step="0.5" min="0" name="hours" value="${esc(e?.hours??1)}"></label><label>Due<input type="date" name="due" value="${esc(e?.due||'')}" required></label>
+  <label>Needs a document in Teams<select name="needsDoc"><option value="0">No</option><option value="1" ${e?.needsDoc?'selected':''}>Yes</option></select></label>
+  <label class="wide">Task<textarea name="text" style="min-height:80px" required>${esc(e?.text||'')}</textarea></label>
+  <div class="acts wide"><button class="btn pri">${e?'Save changes':'Add task'}</button>${e?'<button type="button" class="btn" id="cancelEdit">Cancel</button><button type="button" class="btn warn" id="delTask" style="margin-left:auto">Delete task</button>':''}</div></form></div>
+  <div class="card"><h2>Sprint details</h2><form class="form" id="fSprint">
+  <label>Sprint name<input name="name" value="${esc(c.name)}" required></label><label>Start<input type="date" name="start" value="${esc(c.start)}"></label><label>End<input type="date" name="end" value="${esc(c.end)}"></label>
+  <label>Warn this many days before a deadline<input type="number" min="0" max="14" name="remindDays" value="${remind()}"></label>
+  <label class="wide">Teams channel link<input type="url" name="teamsUrl" value="${esc(c.teamsUrl||'')}" placeholder="https://teams.microsoft.com/…"></label>
+  <label class="wide">Sprint goals, one per line, starting with the goal number<textarea name="goals">${esc((c.goals||[]).map(g=>g.text).join('\n'))}</textarea></label>
+  <div class="acts wide"><button class="btn pri">Save sprint</button></div></form></div>
+  <div class="card"><h2>Team</h2>${mk.map(k=>{const m=S.members[k];return `<form class="form" data-mem="${esc(k)}" style="margin-bottom:16px;align-items:end"><label>Name<input name="name" value="${esc(m.name)}"></label><label>Google sign-in email<input type="email" name="email" value="${esc(m.email||'')}"></label><label>Role<input name="role" value="${esc(m.role||'')}"></label><div class="acts"><button class="btn sm">Save</button>${m.userId?`<button type="button" class="btn sm" data-unlink="${esc(k)}">Unlink login</button>`:'<small class="sub">Login not linked</small>'}</div></form>`}).join('')}
+  <form class="acts" id="fMem"><input name="name" placeholder="New member's full name" required><button class="btn sm">Add member</button></form></div>
+  <div class="card"><h2>Upload the sprint plan</h2><p class="sub">Upload a new Sprint Plan or Quarter Goals .docx at any time. Tasks are matched by number, so finished tasks keep their completion records.</p><div class="acts" style="margin-top:12px"><button class="btn pri" data-tab="upload">Open the uploader</button></div></div><div class="card danger-card"><h2>Change project manager</h2><p class="sub">Picking a new PM ends ${esc(c.name)}: its plan, goals and tasks move to Past sprints, and you'll be asked for the new Sprint Plan and Quarter Goals. Unfinished tasks can be brought forward from Past sprints.</p>
+  <form class="acts" id="fPM" style="margin-top:12px"><select name="pm" aria-label="New project manager">${mk.map(k=>`<option value="${esc(k)}" ${k===c.pm?'selected':''}>${esc(name(k))}${k===c.pm?' (current PM)':''}</option>`).join('')}</select><button class="btn warn">Start the next sprint with this PM</button></form></div>`}
+
+function banner(){
+  if(!S.cfg?.awaitingPlan||!canUpload()||tab()==='upload')return '';
+  return `<div class="banner"><div><b>${esc(S.cfg.name)} needs its plan.</b><br>Upload the new Sprint Plan and Quarter Goals to load the goals and tasks.</div><button class="btn" data-tab="upload">Upload documents</button></div>`}
+function docTable(rows,cols,head){return `<table>${head?`<tr><td class="gh" colspan="${cols.length}">${esc(head)}</td></tr>`:''}<tr>${cols.map(c=>`<th style="width:${c[1]}">${esc(c[0])}</th>`).join('')}</tr>${rows}</table>`}
+function planDoc(c,ts,past){
+  const goals=c.goals||[];
+  const cols=[['Task #','11%'],['Task','45%'],['Owner','12%'],['Estimated Time for Completion (hr)','15%'],['Actual Completion Date','17%']];
+  const trs=list=>list.sort(byNum).map(t=>{const carried=t.carriedTo&&!t.done;const st=t.done?esc(usDate(t.actualDate||(t.doneAt||'').slice(0,10))):past?(carried?`Carried to ${esc(S.sprints[t.carriedTo]?.name||S.cfg?.name||'next sprint')}`:t.unrecorded?'Not recorded':'Not completed'):'';
+    const act=past&&canManage()&&!t.done&&!t.carriedTo?` <button class="btn sm" data-carry="${esc(t.id)}">Add to current sprint</button>`:'';
+    return `<tr class="${t.done?'done':past&&!t.unrecorded?'miss':''}"><td class="num">${esc(t.num)}</td><td>${esc(t.text)}</td><td>${esc(first(t.owner))}</td><td class="num">${esc(t.hours)}${t.actualHours!=null&&t.actualHours!==''?` (actual ${esc(t.actualHours)})`:''}</td><td class="st">${st}${act}</td></tr>`}).join('');
+  const goalIds=[...goals.map(g=>g.id),...new Set(ts.map(t=>t.goal).filter(g=>g!=='A'&&!goals.some(x=>x.id===g)))];
+  const sect=goalIds.map(g=>{const gt=goals.find(x=>x.id===g);return docTable(trs(ts.filter(t=>t.goal===g)),cols,gt?gt.text:g)}).join('');
+  const admin=ts.filter(t=>t.goal==='A');
+  const focus=(c.focus||[]).map(f=>`<tr><td>${esc(f.name)}</td><td>${esc(f.focus)}</td><td class="num">${esc(f.hours)}</td></tr>`).join('');
+  const doneN=ts.filter(t=>t.done).length;
+  return `<div class="paper"><h3>${esc(c.name)} Plan</h3><p class="hl"><span><b>Project Manager</b>${esc(c.pmName||name(c.pm))}</span><span><b>Team</b>${esc(c.team||'Walter C. Lamp')}</span><span><b>Date</b>${esc(c.planDate||usDate(c.start))}</span></p>
+  ${past?`<p class="hl"><b>Result</b>${c.completionRecorded===false?`${ts.length} tasks; completion was not tracked in the tracker for this sprint`:`${doneN} of ${ts.length} tasks completed`} · ${esc(fmtDay(c.start))} to ${esc(fmtDay(c.end))}</p>`:''}
+  ${focus?`<table><tr><th style="width:22%">Team Member Name</th><th>Sprint Focus</th><th style="width:16%">Effort Planned (hr)</th></tr>${focus}</table>`:''}
+  <p class="lbl">Sprint Goals:</p>${sect||'<p>No goals loaded yet.</p>'}
+  ${admin.length?docTable(trs(admin),cols,c.adminTitle||'Administration and other value added tasks during this sprint'):''}
+  ${c.notes?`<table><tr><th>Notes on Sprint Plan</th></tr><tr><td>${esc(c.notes)}</td></tr></table>`:''}</div>`}
+function qgDoc(c){
+  const q=c.quarterGoals||[],h=c.qgHistory||[];
+  if(!q.length)return '<div class="paper"><p>No Quarter Goals loaded for this sprint.</p></div>';
+  return `<div class="paper"><h3>Quarter Goals</h3><p class="hl"><span><b>Team:</b>${esc(c.team||'Walter C. Lamp')}</span><span><b>Date</b>${esc(c.qgDate||'')}</span><span><b>Version</b>${esc(c.qgVersion||'')}</span></p>
+  <table><tr><th style="width:45%">${esc(c.name)}</th><th>Quarter Goals</th></tr>${q.map(r=>`<tr><td>${(r.sprint||[]).map(x=>`<p style="margin:0 0 6px">${esc(x)}</p>`).join('')}</td><td>${esc(r.text)}</td></tr>`).join('')}</table>
+  ${h.length?`<p class="lbl">Quarter Goals Change History</p><table><tr><th style="width:12%">Document Version</th><th style="width:15%">Date Created</th><th style="width:18%">Project Manager</th><th>Change Summary</th></tr>${h.map(r=>`<tr><td class="num">${esc(r.version)}</td><td>${esc(r.date)}</td><td>${esc(r.pm)}</td><td style="white-space:pre-line">${esc(r.summary)}</td></tr>`).join('')}</table>`:''}</div>`}
+const docTabs=()=>`<div class="doctabs"><button class="chip noav" data-doctab="plan" aria-pressed="${S.docTab==='plan'}">Sprint plan</button><button class="chip noav" data-doctab="qg" aria-pressed="${S.docTab==='qg'}">Quarter goals</button></div>`;
+function vPlan(){return `<h1>${esc(S.cfg.name)} plan</h1><p class="sub">The current goals and tasks, laid out like the Word document. Completion dates fill in as tasks are finished.</p>${docTabs()}${S.docTab==='qg'?qgDoc(S.cfg):planDoc(S.cfg,cur(),false)}`}
+function vPast(){
+  const list=Object.entries(S.sprints).sort((a,b)=>(b[1].start||'').localeCompare(a[1].start||''));
+  if(!list.length)return '<h1>Past sprints</h1><div class="board"><p class="empty">No finished sprints yet. When a new PM takes over, the sprint that just ended shows up here.</p></div>';
+  if(!S.past||!S.sprints[S.past])S.past=list[0][0];
+  const sel=S.sprints[S.past],ts=Object.entries(S.tasks).filter(([,t])=>t.sprint===S.past).map(([id,t])=>({id,...t}));
+  const open=ts.filter(t=>!t.done&&!t.carriedTo).length;
+  return `<h1>Past sprints</h1><p class="sub">Every finished sprint with its goals at the time, what got done and what didn't.${canManage()?' Bring unfinished tasks into the current sprint from here.':''}</p>
+  <div class="sprints">${list.map(([id,sp])=>{const t=Object.values(S.tasks).filter(x=>x.sprint===id);return `<button class="sp" data-past="${esc(id)}" aria-pressed="${id===S.past}"><b>${esc(sp.name)}</b><small>${esc(fmtDay(sp.start))} to ${esc(fmtDay(sp.end))} · PM ${esc(sp.pmName||name(sp.pm))}</small><small>${sp.completionRecorded===false?`${t.length} tasks · completion not recorded`:`${t.filter(x=>x.done).length} of ${t.length} tasks done`}</small></button>`}).join('')}</div>
+  ${canManage()&&open?`<div class="bar"><button class="btn pri" data-carryall="${esc(S.past)}">Add all ${open} unfinished tasks to ${esc(S.cfg.name)}</button></div>`:''}
+  ${docTabs()}${S.docTab==='qg'?qgDoc(sel):planDoc(sel,ts,true)}`}
+function vUpload(){
+  if(!canUpload())return '<p class="empty">Only the project manager can upload the sprint plan.</p>';
+  const u=S.up,p=u.plan,q=u.qg;
+  const zone=(k,title,got)=>`<label class="drop ${got?'ok':''}" data-drop="${k}"><input type="file" accept=".docx" data-file="${k}" hidden><b>${title}</b>${got?`<small>✓ ${esc(got)}</small>`:'<small>Drop the .docx here or click to choose it</small>'}</label>`;
+  let prev='';
+  if(p){const owners=[...new Set(p.tasks.map(t=>t.owner))];const unk=owners.filter(o=>!memberKey(o));
+    prev=`<div class="card"><h2>Check before loading</h2><p class="sub">Found ${p.goals.length} sprint goals and ${p.tasks.length} tasks${p.pm?`, PM ${esc(p.pm)}`:''}${q?`, plus ${q.quarterGoals.length} quarter goals`:''}.</p>
+    ${unk.length?`<p class="warn">New team members will be added for: ${unk.map(esc).join(', ')}</p>`:''}
+    <form class="form" id="fLoad" style="margin-top:12px"><label>Sprint name<input name="name" value="${esc(u.name||p.name)}" required></label><label>Start<input type="date" name="start" value="${esc(u.start||p.start)}" required></label><label>End<input type="date" name="end" value="${esc(u.end||p.end)}" required></label>
+    <div class="acts wide"><button class="btn pri">Load into the tracker</button><button type="button" class="btn" id="clearUp">Start over</button></div></form></div>`}
+  else if(q)prev=`<div class="card"><p class="sub">Quarter Goals ready (${q.quarterGoals.length} goals, version ${esc(q.version||'?')}).</p><div class="acts" style="margin-top:10px"><button class="btn pri" id="loadQG">Save quarter goals only</button></div></div>`;
+  return `<h1>Upload the sprint plan</h1><p class="sub">Use the same Word format as the Sprint 2 Plan and Quarter Goals. Tasks get their due dates from the "by M/D" in each task.</p>
+  <ol class="steps"><li class="${p?'ok':'on'}">Sprint Plan</li><li class="${q?'ok':p?'on':''}">Quarter Goals (optional)</li><li class="${p?'on':''}">Check and load</li></ol>
+  <div class="drops">${zone('plan','Sprint Plan',p&&u.planName)}${zone('qg','Quarter Goals',q&&u.qgName)}</div>${u.err?`<p class="warn">${esc(u.err)}</p>`:''}${prev}`}
+// ---------- .docx parsing
+const W='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+let zipP=null;async function loadZip(){if(window.JSZip)return window.JSZip;zipP=zipP||new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';sc.onload=ok;sc.onerror=()=>{zipP=null;no(new Error('Could not load the Word reader. Check your connection and try again.'))};document.head.appendChild(sc)});await zipP;return window.JSZip}
+const kids=(el,tag)=>[...el.childNodes].filter(n=>n.namespaceURI===W&&n.localName===tag);
+function pText(p){let s='';for(const n of p.getElementsByTagNameNS(W,'*')){if(n.localName==='t')s+=n.textContent;else if(n.localName==='tab')s+=' ';else if(n.localName==='br')s+='\n'}return s}
+const cellParas=tc=>kids(tc,'p').map(pText).map(x=>x.trim()).filter(Boolean);
+async function readDocx(file){
+  const Z=await loadZip();const zip=await Z.loadAsync(file);const xml=await zip.file('word/document.xml').async('string');
+  const doc=new DOMParser().parseFromString(xml,'application/xml');const body=doc.getElementsByTagNameNS(W,'body')[0];
+  const paras=kids(body,'p').map(pText).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean);
+  const tables=kids(body,'tbl').map(tb=>kids(tb,'tr').map(tr=>kids(tr,'tc').map(cellParas)));
+  return {paras,tables}}
+function parsePlan({paras,tables}){
+  const title=paras.find(p=>/Plan$/i.test(p))||'';const hl=paras.find(p=>/Project Manager/.test(p))||'';
+  const m=/Project Manager\s*(.*?)\s*Team\s*(.*?)\s*Date\s*(\S+)/.exec(hl)||[];
+  const out={name:title.replace(/\s*Plan$/i,'')||'New sprint',pm:m[1]||'',team:m[2]||'',planDate:m[3]||'',goals:[],tasks:[],focus:[],notes:'',adminTitle:''};
+  for(const t of tables){
+    const h=(t[0]?.[0]||[]).join(' ');
+    if(/Team Member Name/i.test(h)){out.focus=t.slice(1).map(r=>({name:r[0].join(' '),focus:(r[1]||[]).join('\n'),hours:(r[2]||[]).join(' ')})).filter(f=>f.name)}
+    else if(/Notes on Sprint Plan/i.test(h)){out.notes=t.slice(1).map(r=>r.map(c=>c.join('\n')).join(' ')).join('\n')}
+    else if(t[1]&&/Task\s*#/i.test((t[1][0]||[]).join(''))){
+      const admin=/^Administration/i.test(h);const gid=admin?'A':h.split(/\s/)[0];
+      if(admin)out.adminTitle=h;else out.goals.push({id:gid,text:h});
+      for(const r of t.slice(2)){const [num,text,owner,hrs,act]=r.map(c=>c.join(' ').trim());if(!num||!text)continue;out.tasks.push({num,goal:gid,text,owner,hours:Number(hrs)||0,actual:isoFromUS(act)})}}}
+  const run=/runs\s+(\d{1,2}\/\d{1,2}\/\d{4})\s+to\s+(\d{1,2}\/\d{1,2}\/\d{4})/.exec(out.notes);
+  out.start=run?isoFromUS(run[1]):'';out.end=run?isoFromUS(run[2]):'';
+  if(!out.goals.length&&!out.tasks.length)throw new Error("That file doesn't look like a Sprint Plan: no tables with a Task # column were found.");
+  return out}
+function parseQG({paras,tables}){
+  const t=tables.find(t=>/Quarter Goals/i.test((t[0]?.[1]||[]).join(' ')));if(!t)throw new Error("That file doesn't look like a Quarter Goals document.");
+  const hl=paras.find(p=>/Version/.test(p))||'';const ver=/Version\s*(\S+)/.exec(hl);const dt=/Date\s*(\S+)/.exec(hl);
+  const hist=tables.find(x=>/Document Version/i.test((x[0]?.[0]||[]).join(' ')));
+  return {quarterGoals:t.slice(1).map(r=>({sprint:r[0]||[],text:(r[1]||[]).join('\n')})).filter(r=>r.text),version:ver?.[1]||'',date:dt?.[1]||'',
+    history:hist?hist.slice(1).map(r=>({version:(r[0]||[]).join(' '),date:(r[1]||[]).join(' '),pm:(r[2]||[]).join(' '),summary:(r[3]||[]).join('\n\n')})):[]}}
+async function takeFile(kind,file){
+  S.up.err='';
+  try{const d=await readDocx(file);
+    if(kind==='plan'){S.up.plan=parsePlan(d);S.up.planName=file.name}else{S.up.qg=parseQG(d);S.up.qgName=file.name}}
+  catch(e){S.up.err=e.message&&!/end of data|Corrupted|central directory/i.test(e.message)?e.message:'Could not read that file. Make sure it is a .docx Word document.'}
+  render()}
+function memberKey(n){n=(n||'').trim().toLowerCase();if(!n)return null;return Object.keys(S.members).find(k=>name(k).toLowerCase()===n||first(k).toLowerCase()===n||k===n)||null}
+async function ensureMember(n){let k=memberKey(n);if(k)return k;k=n.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||('m'+Date.now());await db.doc('members/'+k).set({name:n,email:'',role:'',userId:null});S.members[k]={name:n};return k}
+function dueFrom(text,start,end){const m=[...text.matchAll(/by\s+(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?/gi)].pop();if(!m)return end;const sd=parseDay(start)||new Date();let y=Number(m[3])||sd.getFullYear();if(!m[3]&&Number(m[1])<sd.getMonth()+1)y++;return `${y}-${m[1].padStart(2,'0')}-${m[2].padStart(2,'0')}`}
+const DOCWORDS=/^(Write|Document|Summarize|Complete the Sprint|Upload|Record every|Lead a layout review|Select one architecture)/i;
+async function loadPlan(v){
+  const p=S.up.plan,q=S.up.qg,id=S.cfg.current;
+  for(const f of p.focus)await ensureMember(f.name);
+  const existing=cur();const seen=new Set();let added=0,updated=0,removed=0;
+  for(const t of p.tasks){
+    const owner=await ensureMember(t.owner),due=dueFrom(t.text,v.start,v.end);
+    const base={num:t.num,goal:t.goal,text:t.text,owner,hours:t.hours,due};
+    const ex=existing.find(x=>x.num===t.num);
+    if(ex){seen.add(ex.id);await db.doc('tasks/'+ex.id).update(base);updated++}
+    else{const extra=t.actual?{done:true,status:'done',actualDate:t.actual,doneAt:t.actual+'T12:00:00'}:{done:false,status:'todo'};
+      await db.doc('tasks/t-'+id+'-'+t.num.replace(/[^A-Za-z0-9]/g,'-')).set({...base,...extra,sprint:id,needsDoc:DOCWORDS.test(t.text),docLink:''});added++}
+    await sleep(40)}
+  for(const x of existing)if(!seen.has(x.id)&&!x.done&&!x.carriedFrom){await db.doc('tasks/'+x.id).delete();removed++}
+  const upd={name:v.name,start:v.start,end:v.end,goals:p.goals,focus:p.focus,notes:p.notes,team:p.team||S.cfg.team||'',planDate:p.planDate,adminTitle:p.adminTitle||'',awaitingPlan:false};
+  if(q)Object.assign(upd,{quarterGoals:q.quarterGoals,qgHistory:q.history,qgVersion:q.version,qgDate:q.date});
+  await db.doc('config/sprint').update(upd);
+  S.up={};S.handed=false;S.docTab='plan';toast(`Plan loaded: ${added} new, ${updated} updated${removed?`, ${removed} removed`:''}.`);location.hash='plan'}
+async function changePM(newPm){
+  const c=S.cfg,old=c.current,id='s'+Date.now().toString(36);
+  const snap={name:c.name,start:c.start,end:c.end,pm:c.pm,pmName:name(c.pm),goals:c.goals||[],quarterGoals:c.quarterGoals||[],qgHistory:c.qgHistory||[],qgVersion:c.qgVersion||'',qgDate:c.qgDate||'',focus:c.focus||[],notes:c.notes||'',team:c.team||'',planDate:c.planDate||'',adminTitle:c.adminTitle||'',archivedAt:new Date().toISOString()};
+  await db.doc('sprints/'+old).set(snap);
+  const n=/(\d+)/.exec(c.name);const nextName=n?c.name.replace(n[1],String(Number(n[1])+1)):'Next sprint';
+  const st=parseDay(c.end)?new Date(parseDay(c.end).getTime()+864e5):new Date();const en=new Date(st.getTime()+14*864e5);
+  await db.doc('config/sprint').update({pm:newPm,current:id,name:nextName,start:localDay(st),end:localDay(en),goals:[],focus:[],notes:'',planDate:'',awaitingPlan:true});
+  S.handed=true;S.up={};location.hash='upload';toast(`${esc(c.name)} moved to Past sprints. ${esc(first(newPm))} is now PM.`)}
+async function carry(tid){
+  const t=S.tasks[tid];if(!t||t.carriedTo||t.done)return;
+  const nid='t-'+S.cfg.current+'-'+String(t.num).replace(/[^A-Za-z0-9]/g,'-');
+  await db.doc('tasks/'+nid).set({num:t.num,goal:t.goal,text:t.text,owner:t.owner,hours:t.hours,due:S.cfg.end,needsDoc:!!t.needsDoc,docLink:'',sprint:S.cfg.current,done:false,status:'todo',carriedFrom:t.sprint,origId:tid});
+  await db.doc('tasks/'+tid).update({carriedTo:S.cfg.current})}
+function finModal(id){
+  const t=S.tasks[id];if(!t)return;finModal.ret=document.activeElement;
+  $('#modal').innerHTML=`<div class="modal" role="dialog" aria-modal="true" aria-labelledby="mh"><div><h2 id="mh">${t.justDone?'Nice work!':'Completion details'}</h2><p class="sub">${esc(t.num)} ${esc(t.text)}</p>
+  <form class="form" id="fFin" data-id="${esc(id)}"><label>Actual completion date<input type="date" name="date" value="${esc(t.actualDate||localDay())}" required></label><label>Hours it took<input type="number" name="hours" min="0" step="0.25" value="${esc(t.actualHours??t.hours??'')}" required></label>
+  <p class="sub wide">Planned: ${esc(t.hours)} h</p><div class="acts wide"><button class="btn pri">Save</button><button type="button" class="btn" id="closeModal">${t.justDone?'Skip for now':'Cancel'}</button></div></form></div></div>`;
+  setTimeout(()=>$('#fFin input[name=hours]')?.focus(),30)}
+function vImport(){return `<h1>Set up the tracker</h1><p class="sub">Open the Claude version of the tracker, go to Manage sprint, click "Copy all tracker data", then paste it here.</p><div class="card"><textarea id="importBox" placeholder="Paste the copied tracker data here" style="min-height:200px"></textarea><div class="acts" style="margin-top:12px"><button class="btn pri" id="doImport">Import</button></div></div>`}
+async function importData(d){
+  if(!d||!d.config||!d.tasks)throw new Error('the text is not valid tracker data');
+  const ops=[['config/sprint',d.config]];
+  for(const [k,m] of Object.entries(d.members||{})){ops.push(['members/'+k,{...m,userId:null}]);const em=(m.email||'').trim().toLowerCase();if(em)ops.push(['allow/'+em,{member:k}])}
+  for(const [k,v] of Object.entries(d.tasks))ops.push(['tasks/'+k,v]);
+  for(const [k,v] of Object.entries(d.sprints||{}))ops.push(['sprints/'+k,v]);
+  for(const [k,v] of Object.entries(d.notifications||{}))ops.push(['notifications/'+k,v]);
+  ops.sort((a,b)=>(a[0]==='config/sprint')-(b[0]==='config/sprint'));
+  await db.batchSet(ops);return ops.length}
+const typing=()=>{const a=document.activeElement;return a&&$('#main').contains(a)&&(a.tagName==='TEXTAREA'||(a.tagName==='INPUT'&&!['checkbox','radio','button','submit'].includes(a.type)&&a.id!=='q'))};
+function render(){
+  if(!S.cfg)return;pending=false;
+  if(((tab()==='manage'&&!canManage())||(tab()==='upload'&&!canUpload()))&&location.hash)history.replaceState(null,'',' ');
+  renderNav();
+  const a=document.activeElement,qa=a?.id==='q'?a.selectionStart:null,y=scrollY;
+  const open=[...document.querySelectorAll('details.board')].map(d=>d.open);
+  $('#main').innerHTML=banner()+({mine:vMine,all:vAll,inbox:vInbox,manage:vManage,plan:vPlan,past:vPast,upload:vUpload}[tab()]||vMine)();
+  const ds=document.querySelectorAll('details.board');if(open.length===ds.length)ds.forEach((d,i)=>d.open=open[i]);
+  if(qa!==null&&$('#q')){$('#q').focus();$('#q').setSelectionRange(qa,qa)}
+  scrollTo(0,y);
+}
+function softRender(){if(typing()){pending=true;return}render()}
+document.addEventListener('focusout',()=>setTimeout(()=>{if(pending&&!typing())render()},0));
+async function setStatus(id,s){
+  const t=S.tasks[id],on=s==='done';
+  if(on&&docMissing(t)){toast('Paste the Teams link to the document first, then mark it done.');render();return}
+  const was=t.done;
+  try{await db.doc('tasks/'+id).update(on?(was?{status:'done'}:{status:'done',done:true,doneAt:new Date().toISOString(),doneBy:S.me||'',actualDate:localDay()}):{status:s,done:false,doneAt:null,doneBy:null,actualDate:null,actualHours:null})}catch(e){toast('Could not save. Ask Iayan to share the tracker with you as an Editor.');render();return}
+  if(on&&!was){S.tasks[id]={...S.tasks[id],justDone:true,actualDate:localDay()};finModal(id);delete S.tasks[id].justDone}
+  if(on&&!was&&pm()&&S.me!==pm()){
+    try{await db.collection('notifications').add({to:pm(),by:S.me||t.owner,taskId:id,num:t.num,text:t.text,at:new Date().toISOString(),read:false})}catch(e){}
+    const m=mail(pm(),`Done: ${t.num}`,`${name(S.me)} finished task ${t.num}:\n${t.text}`);
+    toast(`Nice work. ${esc(first(pm()))} sees it in their inbox.${m?' You can also '+m+'.':''}`,9000);
+  }else if(on&&!was)toast(`${esc(t.num)} is done.`)
+}
+document.addEventListener('change',e=>{const el=e.target;
+  if(el.dataset.tick)setStatus(el.dataset.tick,el.checked?'done':'todo');
+  else if(el.dataset.status){el.className='pill s-'+el.value;setStatus(el.dataset.status,el.value)}
+  else if(el.dataset.file&&el.files[0])takeFile(el.dataset.file,el.files[0]);
+  else if(el.id==='viewAs'){S.me=el.value||null;try{localStorage.setItem('viewAs',S.me||'')}catch(x){}render()}});
+document.addEventListener('input',e=>{if(e.target.id==='q'){S.q=e.target.value;render()}else if(e.target.form?.id==='fLoad')S.up[e.target.name]=e.target.value});
+for(const ev of ['dragover','dragleave','drop'])document.addEventListener(ev,e=>{const z=e.target.closest?.('[data-drop]');if(!z)return;e.preventDefault();z.classList.toggle('over',ev==='dragover');if(ev==='drop'&&e.dataTransfer.files[0])takeFile(z.dataset.drop,e.dataTransfer.files[0])});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#modal').innerHTML){$('#modal').innerHTML='';finModal.ret?.focus?.()}});
+window.addEventListener('hashchange',()=>{scrollTo(0,0);render()});
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.tab){if(tab()===d.tab)render();else location.hash=d.tab}
+  else if(d.doctab){S.docTab=d.doctab;render()}else if(d.past){S.past=d.past;render()}
+  else if(d.fin)finModal(d.fin);
+  else if(b.id==='closeModal')$('#modal').innerHTML='';
+  else if(d.carry){b.disabled=true;try{await carry(d.carry);toast('Added to '+esc(S.cfg.name)+'.')}catch(x){toast('Could not add that task.')}}
+  else if(d.carryall){b.disabled=true;let n=0;try{for(const [id,t] of Object.entries(S.tasks))if(t.sprint===d.carryall&&!t.done&&!t.carriedTo){await carry(id);n++;b.textContent=`Adding… ${n}`;await sleep(40)}toast(`Added ${n} tasks to ${esc(S.cfg.name)}.`)}catch(x){toast('Stopped after '+n+' tasks: could not save.')}}
+  else if(b.id==='exportData'){const strip=o=>JSON.parse(JSON.stringify(o));const data=JSON.stringify({version:1,exportedAt:new Date().toISOString(),config:strip(S.cfg),members:strip(S.members),tasks:strip(S.tasks),sprints:strip(S.sprints),notifications:Object.fromEntries(S.notes.map(n=>{const {id,...r}=n;return [id,r]}))});const box=$('#exportBox');box.hidden=false;box.value=data;try{await navigator.clipboard.writeText(data);toast(`Copied ${Math.round(data.length/1024)} KB of tracker data. Paste it into the standalone app.`)}catch(x){box.select();toast('Select the text in the box and copy it (Ctrl+C or Cmd+C).')}}
+  else if(b.id==='signOut'){await S.signOut?.();location.reload()}
+  else if(b.id==='doImport'){b.disabled=true;b.textContent='Importing…';try{const n=await importData(JSON.parse($('#importBox').value));toast(`Imported ${n} records.`)}catch(x){b.disabled=false;b.textContent='Import';toast('Could not import: '+esc(x.message||'the text is not valid tracker data'))}}
+  else if(b.id==='clearUp'){S.up={};render()}
+  else if(b.id==='loadQG'){const q=S.up.qg;try{await db.doc('config/sprint').update({quarterGoals:q.quarterGoals,qgHistory:q.history,qgVersion:q.version,qgDate:q.date});S.up={};S.docTab='qg';toast('Quarter goals saved.');location.hash='plan'}catch(x){toast('Could not save.')}}
+  else if(d.fowner){S.fOwner=d.fowner;render()}else if(d.fstat){S.fStat=d.fstat;render()}
+  else if(d.claim){try{await db.doc('members/'+d.claim).update({userId:S.uid});S.me=d.claim}catch(x){toast('Could not link. Ask Iayan to share the tracker with you as an Editor.')}render()}
+  else if(d.savedoc){const v=$(`[data-doc="${CSS.escape(d.savedoc)}"]`).value.trim();if(v&&!okUrl(v))return toast('Paste a full link that starts with https://');b.blur();await db.doc('tasks/'+d.savedoc).update({docLink:v});toast(v?'Link saved. You can mark it done now.':'Link removed.');render()}
+  else if(d.edit){S.edit=d.edit;location.hash='manage';render();setTimeout(()=>$('#taskForm')?.scrollIntoView({behavior:'smooth'}),50)}
+  else if(d.unlink){await db.doc('members/'+d.unlink).update({userId:null});toast('Login unlinked. They can pick their name again.')}
+  else if(b.id==='cancelEdit'){S.edit=null;render()}
+  else if(b.id==='delTask'){if(b.dataset.sure){await db.doc('tasks/'+S.edit).delete();S.edit=null;toast('Task deleted.');render()}else{b.dataset.sure=1;b.textContent='Click again to delete'}}
+  else if(b.id==='readAll'){for(const n of S.notes.filter(n=>n.to===S.me&&!n.read))await db.doc('notifications/'+n.id).update({read:true})}});
+document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,v=Object.fromEntries(new FormData(f));document.activeElement?.blur();
+  try{
+  if(f.id==='fFin'){await db.doc('tasks/'+f.dataset.id).update({actualDate:v.date,actualHours:Number(v.hours)});$('#modal').innerHTML='';toast('Completion details saved.')}
+  else if(f.id==='fPM'){if(v.pm===pm()&&!f.dataset.same){f.dataset.same=1;return toast('That keeps the same PM. Press the button again to start the next sprint anyway.')}if(!f.dataset.sure){f.dataset.sure=1;f.querySelector('button').textContent='Click again to confirm: end '+S.cfg.name;return}await changePM(v.pm)}
+  else if(f.id==='fLoad'){f.querySelector('button').disabled=true;f.querySelector('button').textContent='Loading…';await loadPlan(v)}
+  else if(f.id==='fSprint'){const goals=v.goals.split('\n').map(s=>s.trim()).filter(Boolean).map(t=>({id:t.split(/\s/)[0],text:t}));
+    await db.doc('config/sprint').update({name:v.name,start:v.start,end:v.end,remindDays:Number(v.remindDays),teamsUrl:v.teamsUrl,goals});toast('Sprint saved.')}
+  else if(f.id==='fTask'){const t={num:v.num.trim(),goal:v.goal,owner:v.owner,hours:Number(v.hours),due:v.due,needsDoc:v.needsDoc==='1',text:v.text.trim()};
+    if(S.edit){await db.doc('tasks/'+S.edit).update(t);S.edit=null;toast('Task saved.')}else{await db.collection('tasks').add({...t,sprint:S.cfg.current,done:false,status:'todo',docLink:''});toast('Task added.')}}
+  else if(f.dataset.mem){const old=(S.members[f.dataset.mem]?.email||'').trim().toLowerCase(),em=v.email.trim().toLowerCase();await db.doc('members/'+f.dataset.mem).update({name:v.name,email:em,role:v.role});if(old&&old!==em)await db.doc('allow/'+old).delete();if(em)await db.doc('allow/'+em).set({member:f.dataset.mem,admin:!!(await db.doc('allow/'+em).get()).data()?.admin});toast(em?'Saved. '+esc(em)+' can now sign in.':'Saved.')}
+  else if(f.id==='fMem'){const k=v.name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||('m'+Date.now());await db.doc('members/'+k).set({name:v.name,email:'',role:'',userId:null});toast('Member added.')}
+  else if(f.id==='fNew'){const old=S.cfg.current,id='s'+Date.now().toString(36);
+    if(v.carry==='1')for(const t of cur().filter(t=>!t.done))await db.doc('tasks/'+t.id).update({sprint:id,carriedFrom:old});
+    await db.doc('config/sprint').update({current:id,name:v.name,start:v.start,end:v.end,goals:[],history:[...(S.cfg.history||[]),{id:old,name:S.cfg.name,start:S.cfg.start,end:S.cfg.end,goals:S.cfg.goals||[]}]});toast(`${esc(v.name)} started.`)}
+  }catch(x){toast('Could not save that change. Only people the tracker is shared with as Editors can save.')}
+  render()});
+function pickMe(){
+  const linked=Object.entries(S.members).find(([,m])=>m.userId&&m.userId===S.uid);
+  if(linked&&!(S.owner&&S.me))S.me=linked[0];
+  if(!S.me&&(!S.uid||S.owner)){try{const v=localStorage.getItem('viewAs');if(v&&S.members[v])S.me=v}catch(x){}}
+}
+(async()=>{
+  const B=await window.__backend;db=B.db;user=B.user;S.signOut=B.signOut;S.email=B.email;
+  S.owner=await user.isOwner();S.uid=await user.id();
+  try{await db.doc('config/sprint').get()}catch(e){$('#main').innerHTML=`<h1>You're not on the team list yet</h1><p class="sub">You're signed in as <b>${esc(S.email)}</b>. Ask the project manager to add this email in Manage sprint → Team, then reload.</p><div class="acts" style="margin-top:16px"><button class="btn" id="signOut">Sign in with a different account</button></div>`;return}
+  const timer=setTimeout(()=>{if(!S.cfg)$('#loading').textContent="Can't reach the tracker's data yet. It will appear when the connection comes back."},10000);
+  const done=()=>{if(++S.loaded>=2)clearTimeout(timer)};
+  db.doc('config/sprint').onSnapshot(s=>{if(!s.metadata.fromCache)done();S.cfg=s.exists?s.data():null;if(!S.cfg){$('#main').innerHTML=S.owner?vImport():'<p class="empty">The tracker hasn\'t been set up yet. Ask the project manager to import the data.</p>';return}pickMe();softRender()},()=>{clearTimeout(timer)});
+  db.collection('members').onSnapshot(s=>{S.members=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));pickMe();softRender()});
+  db.collection('tasks').onSnapshot(s=>{if(!s.metadata.fromCache)done();S.tasks=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));softRender()});
+  db.collection('sprints').onSnapshot(s=>{S.sprints=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));softRender()});
+  db.collection('notifications').onSnapshot(s=>{S.notes=s.docs.map(d=>({id:d.id,...d.data()}));softRender()});
+})();
+}
+</script></body></html>
