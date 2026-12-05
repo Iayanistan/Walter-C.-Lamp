@@ -119,7 +119,9 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;background:
  radial-gradient(34vmax 34vmax at 96% 4%,light-dark(rgba(60,190,220,.34),rgba(30,150,200,.30)) 0,transparent 70%),
  radial-gradient(40vmax 40vmax at 60% 104%,light-dark(rgba(70,200,160,.32),rgba(20,140,120,.28)) 0,transparent 70%),
  radial-gradient(26vmax 26vmax at 30% 55%,light-dark(rgba(120,140,255,.18),rgba(70,90,200,.16)) 0,transparent 70%),var(--bg)}
-aside,.board,.stat:not(.hot),.card,.person,.sp,.drop,.claim button,.chip,.btn:not(.pri):not(.ghost),.modal>div,input,select:not(.pill),textarea,.toast{background:var(--glass);-webkit-backdrop-filter:blur(24px) saturate(140%);backdrop-filter:blur(24px) saturate(140%);border-color:var(--gline)}
+aside,.board,.stat:not(.hot),.card,.person,.sp,.drop,.claim button,.chip,.btn:not(.pri):not(.ghost),.modal>div,input,select:not(.pill),textarea,.toast{background:var(--glass);border-color:var(--gline)}
+/* Real blur only on surfaces that float over content; blurring the soft static background behind every card looked the same but made browsers drop frames and blank out rows. */
+aside,.modal>div,.toast{-webkit-backdrop-filter:blur(20px) saturate(140%);backdrop-filter:blur(20px) saturate(140%)}
 aside{border-right:1px solid var(--gline)}
 .board,.stat,.card,.person,.sp,.modal>div,aside{box-shadow:var(--gshadow),inset 0 1px 0 light-dark(rgba(255,255,255,.9),rgba(255,255,255,.10))}
 .stat.hot{box-shadow:0 8px 28px rgba(196,40,60,.35)}
@@ -140,7 +142,7 @@ aside{border-right:1px solid var(--gline)}
 @media(prefers-reduced-transparency:reduce){aside,.board,.stat:not(.hot),.card,.person,.sp,.drop,.claim button,.chip,.btn:not(.pri):not(.ghost),.modal>div,input,select:not(.pill),textarea{background:var(--panel);backdrop-filter:none;-webkit-backdrop-filter:none}}
 
 /* G2-continuous corners: squircle where the browser supports corner-shape; plain rounded corners elsewhere */
-@supports (corner-shape:squircle){*,*::before,*::after{corner-shape:squircle}.av,.dot,.chk{corner-shape:round}.board,.stat,.card,.person,.sp,.drop,.claim button,.banner{border-radius:20px}.modal>div{border-radius:26px}.pill,.btn,.nav button,input,select,textarea{border-radius:12px}.chip{border-radius:22px}}
+@supports (corner-shape:squircle){.board,.stat,.card,.person,.sp,.drop,.claim button,.banner,.modal>div,.pill,.btn,.nav button,input,select,textarea,.chip,.toast,.logo i,.badge,.prog,.trow:last-child{corner-shape:squircle}.board,.stat,.card,.person,.sp,.drop,.claim button,.banner{border-radius:20px}.modal>div{border-radius:26px}.pill,.btn,.nav button,input,select,textarea{border-radius:12px}.chip{border-radius:22px}}
 @media(max-width:1000px){.thead,.trow{grid-template-columns:6px 40px minmax(0,1fr) 120px 120px}.c-own,.c-hrs,.c-doc{display:none}}
 @media(max-width:760px){.app{grid-template-columns:1fr}aside{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;padding:10px 12px;border-right:0;border-bottom:1px solid var(--ln)}.logo{padding:0 8px 0 0}.nav{flex-direction:row;flex-wrap:wrap}.nav button span.l{display:none}.nav button{padding:8px 10px}.me{margin:0 0 0 auto;border:0;padding:0}.me .hint{display:none}.search{margin-left:0;flex:1 1 100%}}
 @media(max-width:560px){.thead{display:none}.trow{grid-template-columns:6px 40px minmax(0,1fr) 110px}.c-due{display:none}.mdue{display:block}}
@@ -459,18 +461,20 @@ async function importData(d){
   ops.sort((a,b)=>(a[0]==='config/sprint')-(b[0]==='config/sprint'));
   await db.batchSet(ops);return ops.length}
 const typing=()=>{const a=document.activeElement;return a&&$('#main').contains(a)&&(a.tagName==='TEXTAREA'||(a.tagName==='INPUT'&&!['checkbox','radio','button','submit'].includes(a.type)&&a.id!=='q'))};
-function render(){
+let lastHTML='';function render(){
   if(!S.cfg)return;pending=false;
   if(((tab()==='manage'&&!canManage())||(tab()==='upload'&&!canUpload()))&&location.hash)history.replaceState(null,'',' ');
   renderNav();
   const a=document.activeElement,qa=a?.id==='q'?a.selectionStart:null,y=scrollY;
   const open=[...document.querySelectorAll('details.board')].map(d=>d.open);
-  $('#main').innerHTML=banner()+({mine:vMine,all:vAll,inbox:vInbox,manage:vManage,plan:vPlan,past:vPast,upload:vUpload}[tab()]||vMine)();
+  const html=banner()+({mine:vMine,all:vAll,inbox:vInbox,manage:vManage,plan:vPlan,past:vPast,upload:vUpload}[tab()]||vMine)();
+  if(html===lastHTML&&$('#view'))return;lastHTML=html;
+  $('#main').innerHTML='<div id="view">'+html+'</div>';
   const ds=document.querySelectorAll('details.board');if(open.length===ds.length)ds.forEach((d,i)=>d.open=open[i]);
   if(qa!==null&&$('#q')){$('#q').focus();$('#q').setSelectionRange(qa,qa)}
   scrollTo(0,y);
 }
-function softRender(){if(typing()){pending=true;return}render()}
+let rq=0;function softRender(){if(typing()){pending=true;return}if(rq)return;rq=requestAnimationFrame(()=>{rq=0;render()})}
 document.addEventListener('focusout',()=>setTimeout(()=>{if(pending&&!typing())render()},0));
 async function setStatus(id,s){
   const t=S.tasks[id],on=s==='done';
