@@ -83,11 +83,29 @@ def _find_articulation_root(top):
     if not top_prim.IsValid() or not top_prim.GetChildren():
         raise SystemExit(f"{top} is empty after referencing {args.usd}. Open the USD in Isaac Sim, right-click "
                          "the robot's top prim and choose Set as Default Prim, then save it and run again.")
+    # 6.x robot assets can keep their physics in a variant (often "Physics": physx | none). If it is
+    # switched off, no joint or articulation reaches the stage, so switch it on.
+    for prim in Usd.PrimRange(top_prim):
+        vsets = prim.GetVariantSets()
+        for name in vsets.GetNames():
+            vs = vsets.GetVariantSet(name)
+            choices = vs.GetVariantNames()
+            if "physx" in choices and vs.GetVariantSelection() != "physx":
+                print(f"[walter] {prim.GetPath()} variant {name}: {vs.GetVariantSelection()!r} -> 'physx'")
+                vs.SetVariantSelection("physx")
     roots = [p.GetPath().pathString for p in Usd.PrimRange(top_prim, Usd.TraverseInstanceProxies())
              if p.HasAPI(UsdPhysics.ArticulationRootAPI)]
     if not roots:
-        raise SystemExit(f"No prim under {top} has an Articulation Root. In the USD, select the robot's top prim, "
-                         "Add > Physics > Articulation Root, save, and run again (or pass --articulation-root).")
+        joints = [p for p in Usd.PrimRange(top_prim, Usd.TraverseInstanceProxies()) if p.IsA(UsdPhysics.Joint)]
+        if not joints:
+            raise SystemExit(f"{args.usd} has no physics joints, so it cannot move. Re-import the URDF and make sure "
+                             "the physics (or Physics variant) is kept when you save.")
+        # PhysX accepts the articulation root on an ancestor of the link tree, so put it on the referenced
+        # prim. This only changes the scene in memory; your USD file is not modified.
+        UsdPhysics.ArticulationRootAPI.Apply(top_prim)
+        print(f"[walter] no Articulation Root in {args.usd} ({len(joints)} joints found); added one on {top} "
+              "for this run. To make it permanent, add it in the USD (Add > Physics > Articulation Root).")
+        return top
     if len(roots) > 1:
         print(f"[walter] several articulation roots under {top}: {roots}; using the first")
     return roots[0]
