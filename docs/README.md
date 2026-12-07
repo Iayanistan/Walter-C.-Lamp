@@ -31,3 +31,11 @@ Files:
 - Any allowed teammate can edit data, including the allowlist. Only the PM sees the management screens, but that is an interface choice, not a lock.
 - The Spark (free) plan covers this team's usage.
 - Automatic deadline emails would need a scheduled Cloud Function, which requires the pay-as-you-go Blaze plan. Until then, the app uses in-app alerts and click-to-email buttons.
+
+## Email + password accounts
+
+Anyone can create an account on the sign-in page, but an account sees nothing until both are true:
+1. The person clicked the verification link sent to that email (proves they own it).
+2. That email is on the team list (Manage sprint → Team).
+
+So the team list is what restricts who gets in. To also stop strangers from creating empty accounts, turn off sign-up in Firebase (Authentication → Settings → User actions → uncheck "Enable create (sign-up)") and create accounts yourself under Authentication → Users → Add user.
