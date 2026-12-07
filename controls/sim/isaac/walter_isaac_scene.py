@@ -111,6 +111,72 @@ def _find_articulation_root(top):
     return roots[0]
 
 
+ARM_DRIVE = (1.0e4, 1.0e3)          # stiffness, damping per degree (USD angular drive units)
+FINGER_DRIVE = (100.0, 10.0)
+# Small inner linkage parts of the AG-105-145: their colliders overlap and make the gripper explode.
+GRIPPER_INNER = {"drive_slider", "left_g_link", "right_g_link", "left_drive_crank", "right_drive_crank",
+                 "left_adaptive_link", "right_adaptive_link", "left_parallel_rod", "right_parallel_rod"}
+
+
+def _ensure_robot_physics(top):
+    """Make the run independent of what got saved in the USD: position drives on j1..j6 and
+    finger_joint, and convex-decomposition colliders on every collision mesh (inner gripper
+    linkage off). Changes only the scene in memory; prints what it changed."""
+    from pxr import Usd, UsdPhysics
+    top_prim = stage.GetPrimAtPath(top)
+    prims = list(Usd.PrimRange(top_prim))
+    for _ in range(5):                       # instanced meshes can't be edited; de-instance them
+        inst = [p for p in prims if p.IsInstance()]
+        if not inst:
+            break
+        for p in inst:
+            p.SetInstanceable(False)
+        prims = list(Usd.PrimRange(top_prim))
+
+    drives = 0
+    for p in prims:
+        name = p.GetName()
+        if name in {f"j{i}" for i in range(1, 7)} and p.IsA(UsdPhysics.RevoluteJoint):
+            k, d = ARM_DRIVE
+        elif name == "finger_joint" and p.IsA(UsdPhysics.RevoluteJoint):
+            k, d = FINGER_DRIVE
+        else:
+            continue
+        drive = UsdPhysics.DriveAPI.Apply(p, "angular")
+        drive.CreateTypeAttr("force")
+        if (drive.GetStiffnessAttr().Get() or 0.0) <= 0.0:
+            drive.CreateStiffnessAttr().Set(k)
+        if (drive.GetDampingAttr().Get() or 0.0) <= 0.0:
+            drive.CreateDampingAttr().Set(d)
+        if drive.GetMaxForceAttr().Get() in (None, 0.0):
+            drive.CreateMaxForceAttr().Set(1.0e6)
+        drives += 1
+
+    # Collision meshes: prims that already carry CollisionAPI, plus Mesh prims under a "collision(s)" scope.
+    on = off = 0
+    for p in prims:
+        path = p.GetPath().pathString
+        parts = set(path.split("/"))
+        is_collision = p.HasAPI(UsdPhysics.CollisionAPI) or (
+            p.GetTypeName() == "Mesh" and any("collision" in s.lower() for s in parts))
+        if not is_collision:
+            continue
+        col = UsdPhysics.CollisionAPI.Apply(p)
+        if GRIPPER_INNER & parts:
+            col.CreateCollisionEnabledAttr(False); off += 1
+            continue
+        col.CreateCollisionEnabledAttr(True)
+        if p.GetTypeName() == "Mesh":
+            UsdPhysics.MeshCollisionAPI.Apply(p).CreateApproximationAttr("convexDecomposition")
+        on += 1
+    print(f"[walter] drives set on {drives} joints (expect 7); colliders on: {on}, inner gripper off: {off}")
+    if drives < 7:
+        print("[walter] WARNING: fewer than 7 drivable joints found (j1..j6 + finger_joint); check the joint names")
+    if on == 0:
+        print("[walter] WARNING: no collision meshes found; the arm will pass through the bench. "
+              "Re-import with collisions kept (or Collision From Visuals on).")
+
+
 def _find_link(top, name):
     """Return the prim path of the first prim called `name` under `top` (links nest deeply in 6.x)."""
     from pxr import Usd
@@ -128,6 +194,7 @@ if args.usd:
     from isaacsim.core.utils.stage import add_reference_to_stage  # deprecated in 6.x but still works
     add_reference_to_stage(usd_path=args.usd, prim_path=args.robot_prim)
     robot_path = args.articulation_root or _find_articulation_root(args.robot_prim)
+    _ensure_robot_physics(args.robot_prim)
 else:
     _, cfg = omni.kit.commands.execute("URDFCreateImportConfig")
     cfg.merge_fixed_joints = False      # keep tcp / camera frames
