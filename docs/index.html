@@ -292,7 +292,7 @@ function vClaim(){
 function vAll(){
   const ts=cur(),goals=S.cfg.goals||[],q=S.q.toLowerCase();
   const people=Object.keys(S.members).map(k=>{const m=ts.filter(t=>t.owner===k),tot=m.reduce((s,t)=>s+Number(t.hours||0),0),d=m.filter(t=>t.done).reduce((s,t)=>s+Number(t.hours||0),0);return `<div class="person"><div class="row">${av(k,'lg')}<div><b>${esc(name(k))}</b><br><small>${m.filter(t=>t.done).length} of ${m.length} tasks · ${d}/${tot} h</small></div></div><div class="track"><i style="width:${tot?Math.round(d/tot*100):0}%"></i></div></div>`}).join('');
-  const match=t=>(S.fOwner==='all'||t.owner===S.fOwner)&&({all:true,open:!t.done,done:t.done,soon:soon(t),doc:docMissing(t),stuck:status(t)==='stuck'}[S.fStat])&&(!q||(t.num+' '+t.text).toLowerCase().includes(q));
+  const match=t=>(S.fOwner==='all'||t.owner===S.fOwner)&&({all:true,open:!t.done,done:t.done,soon:soon(t),doc:docMissing(t),stuck:status(t)==='stuck',working:status(t)==='working'}[S.fStat])&&(!q||(t.num+' '+t.text).toLowerCase().includes(q));
   const f=ts.filter(match);
   const ids=[...goals.map(g=>g.id),...new Set(f.map(t=>t.goal).filter(g=>!goals.some(x=>x.id===g)))];
   const sect=ids.map((g,i)=>{const rows=f.filter(t=>t.goal===g).sort(byNum);if(!rows.length)return '';const gt=goals.find(x=>x.id===g);return group(gt?gt.text:(g==='A'?'Admin tasks':g||'Other'),rows,GC[i%GC.length])}).join('');
@@ -302,7 +302,7 @@ function vAll(){
   return `<h1>Team board</h1><p class="sub">${done} of ${ts.length} tasks done · PM ${esc(name(pm()))}${okUrl(S.cfg.teamsUrl)?` · <a href="${esc(S.cfg.teamsUrl)}">Open the Teams channel</a>`:''}</p>
   <div class="people">${people}</div>
   <div class="bar"><div class="chips">${chip('all','Everyone')}${Object.keys(S.members).map(k=>chip(k,first(k),k)).join('')}</div></div>
-  <div class="bar"><div class="chips">${sc('all','All')}${sc('open','Unfinished')}${sc('soon','Due soon or late')}${sc('stuck','Stuck')}${sc('doc','Needs Teams doc')}${sc('done','Done')}</div><input id="q" class="search" type="search" placeholder="Search tasks" value="${esc(S.q)}" aria-label="Search tasks"></div>
+  <div class="bar"><div class="chips">${sc('all','All')}${sc('open','Unfinished')}${sc('working','In progress')}${sc('soon','Due soon or late')}${sc('stuck','Stuck')}${sc('doc','Needs Teams doc')}${sc('done','Done')}</div><input id="q" class="search" type="search" placeholder="Search tasks" value="${esc(S.q)}" aria-label="Search tasks"></div>
   ${sect||'<div class="board"><p class="empty">No tasks match these filters.</p></div>'}`}
 function vInbox(){
   const ns=S.notes.filter(n=>n.to===S.me).sort((a,b)=>(b.at||'').localeCompare(a.at||''));
