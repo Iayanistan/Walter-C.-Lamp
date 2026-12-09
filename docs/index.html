@@ -283,7 +283,7 @@ function vMine(){
   const all=cur().filter(t=>t.owner===S.me).sort((a,b)=>(a.due||'').localeCompare(b.due||'')||byNum(a,b));
   const open=all.filter(t=>!t.done),ds=open.filter(soon),rest=open.filter(t=>!soon(t)),done=all.filter(t=>t.done);
   const hrs=open.reduce((s,t)=>s+Number(t.hours||0),0),docs=open.filter(docMissing).length;
-  const h=new Date().getHours(),hi=h<12?'Good morning':h<18?'Good afternoon':'Good evening';
+  const h=new Date().getHours(),hi=h>=5&&h<12?'Good morning':h>=12&&h<17?'Good afternoon':h>=17&&h<22?'Good evening':'Working late';
   return `<h1>${hi}, ${esc(first(S.me))}</h1><p class="sub">${esc(S.cfg.name)} runs ${esc(fmtDay(S.cfg.start))} to ${esc(fmtDay(S.cfg.end))} · ${Math.max(0,daysTo(S.cfg.end))} days left</p>
   <div class="stats"><div class="stat ${ds.length?'hot':''}"><b>${ds.length}</b><span>Due within ${remind()} days</span></div><div class="stat"><b>${open.length}</b><span>Open tasks</span></div><div class="stat"><b>${hrs}</b><span>Planned hours left</span></div><div class="stat"><b>${docs}</b><span>Teams docs still needed</span></div></div>
   ${ds.length?group('Due soon',ds,GC[3]):''}
