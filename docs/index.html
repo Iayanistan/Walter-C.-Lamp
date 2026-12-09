@@ -261,7 +261,7 @@ function row(t,gc){
   const nudge=soon(t)&&!mine&&S.members[t.owner]?.email?` · ${mail(t.owner,`Reminder: ${t.num} due ${fmtDay(t.due)}`,`Hi ${first(t.owner)},\n\nQuick reminder that task ${t.num} is due ${fmtDay(t.due)}:\n${t.text}\n\nTracker: ${location.href.split('#')[0]}`)}`:'';
   const doc=t.needsDoc&&can&&!t.done&&!okUrl(t.docLink)?`<div class="docrow"><input data-doc="${esc(t.id)}" type="url" placeholder="Paste the Teams link to the finished document" value="${esc(t.docLink||'')}" aria-label="Teams link for ${esc(t.num)}"><button class="btn sm" data-savedoc="${esc(t.id)}">Save link</button></div>`:'';
   return `<div class="trow" style="--gc:${gc}"><div class="edge"></div><div><input type="checkbox" class="chk" data-tick="${esc(t.id)}" ${t.done?'checked':''} ${can?'':'disabled'} aria-label="Mark ${esc(t.num)} done"></div>
-  <div class="task ${t.done?'done':''}"><span class="num">${esc(t.num)}</span><span class="txt">${esc(t.text)}</span>${nudge?`<small class="sub">${nudge}</small>`:''}${t.done?`<div class="fin">Finished ${esc(fmtDay(t.actualDate||(t.doneAt||'').slice(0,10)))}${t.actualHours!=null&&t.actualHours!==''?` · took ${esc(t.actualHours)} h`:' · hours not logged'}${can?` <button class="btn ghost sm" data-fin="${esc(t.id)}">Change</button>`:''}</div>`:''}${t.carriedFrom?'<div class="fin">Carried over from '+esc(S.sprints[t.carriedFrom]?.name||'a past sprint')+'</div>':''}<div class="mdue">${duePill(t)}</div>${canManage()?` <button class="btn ghost sm" data-edit="${esc(t.id)}">Edit</button>`:''}</div>
+  <div class="task ${t.done?'done':''}"><span class="num">${esc(t.num)}</span><span class="txt">${esc(t.text)}</span>${nudge?`<small class="sub">${nudge}</small>`:''}${t.done?`<div class="fin">Finished ${esc(fmtDay(t.actualDate||(t.doneAt||'').slice(0,10)))}${t.actualHours!=null&&t.actualHours!==''?` · took ${esc(t.actualHours)} h`:' · hours not logged'}${can?` <button class="btn ghost sm" data-fin="${esc(t.id)}">Change</button>`:''}</div>`:''}${t.carriedFrom?'<div class="fin">Carried over from '+esc(S.sprints[t.carriedFrom]?.name||'a past sprint')+'</div>':''}<div class="mdue">${duePill(t)}</div>${canManage()||(mine&&t.done)?` <button class="btn ghost sm" data-edit="${esc(t.id)}" aria-label="Edit ${esc(t.num)}">Edit</button>`:''}</div>
   <div class="cell c-own"><span class="ownr">${av(t.owner)}${esc(first(t.owner))}</span></div><div class="cell">${stSel}</div><div class="cell c-due">${duePill(t)}</div><div class="cell c-hrs">${esc(t.hours)} h${t.done&&t.actualHours!=null&&t.actualHours!==''?`<br><small class="sub">${esc(t.actualHours)} h actual</small>`:''}</div><div class="cell c-doc">${docPill(t)}</div>${doc}</div>`}
 const thead=`<div class="thead"><div></div><div></div><div>Task</div><div class="c-own">Owner</div><div>Status</div><div class="c-due">Due</div><div class="c-hrs">Hours</div><div class="c-doc">Teams doc</div></div>`;
 function prog(rows){const n=rows.length||1,c={done:0,working:0,stuck:0,todo:0};rows.forEach(t=>c[status(t)]++);return `<div class="prog" title="${c.done} done, ${c.working} working, ${c.stuck} stuck, ${c.todo} not started">${['done','working','stuck','todo'].map(k=>`<i class="s-${k}" style="width:${c[k]/n*100}%"></i>`).join('')}</div>`}
@@ -292,7 +292,7 @@ function vClaim(){
 function vAll(){
   const ts=cur(),goals=S.cfg.goals||[],q=S.q.toLowerCase();
   const people=Object.keys(S.members).map(k=>{const m=ts.filter(t=>t.owner===k),tot=m.reduce((s,t)=>s+Number(t.hours||0),0),d=m.filter(t=>t.done).reduce((s,t)=>s+Number(t.hours||0),0);return `<div class="person"><div class="row">${av(k,'lg')}<div><b>${esc(name(k))}</b><br><small>${m.filter(t=>t.done).length} of ${m.length} tasks · ${d}/${tot} h</small></div></div><div class="track"><i style="width:${tot?Math.round(d/tot*100):0}%"></i></div></div>`}).join('');
-  const match=t=>(S.fOwner==='all'||t.owner===S.fOwner)&&({all:true,open:!t.done,done:t.done,soon:soon(t),doc:docMissing(t),stuck:status(t)==='stuck'}[S.fStat])&&(!q||(t.num+' '+t.text).toLowerCase().includes(q));
+  const match=t=>(S.fOwner==='all'||t.owner===S.fOwner)&&({all:true,open:!t.done,done:t.done,soon:soon(t),doc:docMissing(t),stuck:status(t)==='stuck',working:status(t)==='working'}[S.fStat])&&(!q||(t.num+' '+t.text).toLowerCase().includes(q));
   const f=ts.filter(match);
   const ids=[...goals.map(g=>g.id),...new Set(f.map(t=>t.goal).filter(g=>!goals.some(x=>x.id===g)))];
   const sect=ids.map((g,i)=>{const rows=f.filter(t=>t.goal===g).sort(byNum);if(!rows.length)return '';const gt=goals.find(x=>x.id===g);return group(gt?gt.text:(g==='A'?'Admin tasks':g||'Other'),rows,GC[i%GC.length])}).join('');
@@ -302,7 +302,7 @@ function vAll(){
   return `<h1>Team board</h1><p class="sub">${done} of ${ts.length} tasks done · PM ${esc(name(pm()))}${okUrl(S.cfg.teamsUrl)?` · <a href="${esc(S.cfg.teamsUrl)}">Open the Teams channel</a>`:''}</p>
   <div class="people">${people}</div>
   <div class="bar"><div class="chips">${chip('all','Everyone')}${Object.keys(S.members).map(k=>chip(k,first(k),k)).join('')}</div></div>
-  <div class="bar"><div class="chips">${sc('all','All')}${sc('open','Unfinished')}${sc('soon','Due soon or late')}${sc('stuck','Stuck')}${sc('doc','Needs Teams doc')}${sc('done','Done')}</div><input id="q" class="search" type="search" placeholder="Search tasks" value="${esc(S.q)}" aria-label="Search tasks"></div>
+  <div class="bar"><div class="chips">${sc('all','All')}${sc('open','Unfinished')}${sc('working','In progress')}${sc('soon','Due soon or late')}${sc('stuck','Stuck')}${sc('doc','Needs Teams doc')}${sc('done','Done')}</div><input id="q" class="search" type="search" placeholder="Search tasks" value="${esc(S.q)}" aria-label="Search tasks"></div>
   ${sect||'<div class="board"><p class="empty">No tasks match these filters.</p></div>'}`}
 function vInbox(){
   const ns=S.notes.filter(n=>n.to===S.me).sort((a,b)=>(b.at||'').localeCompare(a.at||''));
@@ -467,6 +467,19 @@ function finModal(id){
   <form class="form" id="fFin" data-id="${esc(id)}"><label>Actual completion date<input type="date" name="date" value="${esc(t.actualDate||localDay())}" required></label><label>Hours it took<input type="number" name="hours" min="0" step="0.25" value="${esc(t.actualHours??t.hours??'')}" required></label>
   <p class="sub wide">Planned: ${esc(t.hours)} h</p><div class="acts wide"><button class="btn pri">Save</button><button type="button" class="btn" id="closeModal">${t.justDone?'Skip for now':'Cancel'}</button></div></form></div></div>`;
   setTimeout(()=>$('#fFin input[name=hours]')?.focus(),30)}
+function editModal(id){
+  const t=S.tasks[id];if(!t)return;const pmE=canManage(),fin=t.done&&(t.owner===S.me||pmE);if(!pmE&&!fin)return;
+  finModal.ret=document.activeElement;const c=S.cfg,mk=Object.keys(S.members);
+  const opt=(v,sel)=>`<option value="${esc(v)}" ${v===sel?'selected':''}>${esc(name(v))}</option>`;
+  const task=pmE?`<label>Number<input name="num" value="${esc(t.num||'')}" required></label><label>Goal<select name="goal">${[...(c.goals||[]).map(g=>g.id),'A'].map(g=>`<option ${g===t.goal?'selected':''}>${esc(g)}</option>`).join('')}</select></label>
+  <label>Owner<select name="owner">${mk.map(k=>opt(k,t.owner)).join('')}</select></label><label>Planned hours<input type="number" step="0.5" min="0" name="hours" value="${esc(t.hours??1)}"></label>
+  <label>Due<input type="date" name="due" value="${esc(t.due||'')}" required></label><label>Needs a document in Teams<select name="needsDoc"><option value="0">No</option><option value="1" ${t.needsDoc?'selected':''}>Yes</option></select></label>
+  <label class="wide">Task<textarea name="text" style="min-height:80px" required>${esc(t.text||'')}</textarea></label>`:'';
+  const done=fin?`${pmE?'<h3 class="wide" style="margin:8px 0 0;font-size:15px">Completion</h3>':''}<label>Actual completion date<input type="date" name="date" value="${esc(t.actualDate||(t.doneAt||'').slice(0,10)||localDay())}" required></label><label>Hours it took<input type="number" name="ahours" min="0" step="0.25" value="${esc(t.actualHours??'')}" placeholder="Planned ${esc(t.hours)} h"></label>`:'';
+  $('#modal').innerHTML=`<div class="modal" role="dialog" aria-modal="true" aria-labelledby="mh"><div><h2 id="mh">Edit ${esc(t.num)}</h2>${pmE?'':`<p class="sub">${esc(t.text)}</p>`}
+  <form class="form" id="fEditT" data-id="${esc(id)}" style="margin-top:12px">${task}${done}
+  <div class="acts wide"><button class="btn pri">Save</button><button type="button" class="btn" id="closeModal">Cancel</button>${pmE?`<button type="button" class="btn warn" id="delTaskM" data-id="${esc(id)}" style="margin-left:auto">Delete task</button>`:''}</div></form></div></div>`;
+  setTimeout(()=>$('#fEditT input,#fEditT textarea')?.focus(),30)}
 function vImport(){return `<h1>Set up the tracker</h1><p class="sub">Open the Claude version of the tracker, go to Manage sprint, click "Copy all tracker data", then paste it here.</p><div class="card"><textarea id="importBox" placeholder="Paste the copied tracker data here" style="min-height:200px"></textarea><div class="acts" style="margin-top:12px"><button class="btn pri" id="doImport">Import</button></div></div>`}
 async function importData(d){
   if(!d||!d.config||!d.tasks)throw new Error('the text is not valid tracker data');
@@ -529,14 +542,19 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
   else if(d.fowner){S.fOwner=d.fowner;render()}else if(d.fstat){S.fStat=d.fstat;render()}
   else if(d.claim){try{await db.doc('members/'+d.claim).update({userId:S.uid});S.me=d.claim}catch(x){toast('Could not link. Ask Iayan to share the tracker with you as an Editor.')}render()}
   else if(d.savedoc){const v=$(`[data-doc="${CSS.escape(d.savedoc)}"]`).value.trim();if(v&&!okUrl(v))return toast('Paste a full link that starts with https://');b.blur();await db.doc('tasks/'+d.savedoc).update({docLink:v});toast(v?'Link saved. You can mark it done now.':'Link removed.');render()}
-  else if(d.edit){S.edit=d.edit;location.hash='manage';render();setTimeout(()=>$('#taskForm')?.scrollIntoView({behavior:'smooth'}),50)}
+  else if(d.edit){editModal(d.edit)}
+  else if(b.id==='delTaskM'){if(b.dataset.sure){await db.doc('tasks/'+b.dataset.id).delete();$('#modal').innerHTML='';toast('Task deleted.')}else{b.dataset.sure=1;b.textContent='Click again to delete'}}
   else if(d.unlink){await db.doc('members/'+d.unlink).update({userId:null});toast('Login unlinked. They can pick their name again.')}
   else if(b.id==='cancelEdit'){S.edit=null;render()}
   else if(b.id==='delTask'){if(b.dataset.sure){await db.doc('tasks/'+S.edit).delete();S.edit=null;toast('Task deleted.');render()}else{b.dataset.sure=1;b.textContent='Click again to delete'}}
   else if(b.id==='readAll'){for(const n of S.notes.filter(n=>n.to===S.me&&!n.read))await db.doc('notifications/'+n.id).update({read:true})}});
 document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,v=Object.fromEntries(new FormData(f));document.activeElement?.blur();
   try{
-  if(f.id==='fFin'){await db.doc('tasks/'+f.dataset.id).update({actualDate:v.date,actualHours:Number(v.hours)});$('#modal').innerHTML='';toast('Completion details saved.')}
+  if(f.id==='fEditT'){const id=f.dataset.id,u={};
+    if('num' in v)Object.assign(u,{num:v.num.trim(),goal:v.goal,owner:v.owner,hours:Number(v.hours),due:v.due,needsDoc:v.needsDoc==='1',text:v.text.trim()});
+    if('date' in v)Object.assign(u,{actualDate:v.date,actualHours:v.ahours===''?null:Number(v.ahours)});
+    await db.doc('tasks/'+id).update(u);$('#modal').innerHTML='';finModal.ret?.focus?.();toast('Saved.')}
+  else if(f.id==='fFin'){await db.doc('tasks/'+f.dataset.id).update({actualDate:v.date,actualHours:Number(v.hours)});$('#modal').innerHTML='';toast('Completion details saved.')}
   else if(f.id==='fPM'){if(v.pm===pm()&&!f.dataset.same){f.dataset.same=1;return toast('That keeps the same PM. Press the button again to start the next sprint anyway.')}if(!f.dataset.sure){f.dataset.sure=1;f.querySelector('button').textContent='Click again to confirm: end '+S.cfg.name;return}await changePM(v.pm)}
   else if(f.id==='fLoad'){f.querySelector('button').disabled=true;f.querySelector('button').textContent='Loading…';await loadPlan(v)}
   else if(f.id==='fSprint'){const goals=v.goals.split('\n').map(s=>s.trim()).filter(Boolean).map(t=>({id:t.split(/\s/)[0],text:t}));
