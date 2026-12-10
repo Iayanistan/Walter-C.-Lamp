@@ -75,6 +75,8 @@ textarea{width:100%;min-height:140px}
 .person{background:var(--panel);border:1px solid var(--ln);border-radius:14px;padding:14px 16px;display:grid;gap:8px}
 .person .row{display:flex;align-items:center;gap:10px}.person small{color:var(--sl)}
 .track{height:8px;background:var(--hov);border-radius:4px;overflow:hidden}.track i{display:block;height:100%;background:var(--done)}
+.hbar{display:grid;grid-template-columns:52px 1fr auto;align-items:center;gap:8px}.hbar span{font-size:12px;font-weight:600;color:var(--sl)}.hbar small{font-size:12px;font-variant-numeric:tabular-nums;min-width:56px;text-align:right}
+.track.act i{background:light-dark(#0b6bcb,#5aa9ff)}.track.over i{background:var(--stuck)}.hmiss{font-size:12px;color:var(--sl)}
 .card{background:var(--panel);border:1px solid var(--ln);border-radius:14px;padding:24px;margin-top:16px}
 .card h2{margin-top:0}
 .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}
@@ -111,6 +113,8 @@ body:has(.modal){overflow:hidden}body:has(.modal) .toast{bottom:auto;top:max(16p
 .modal form>.acts:last-child{position:sticky;bottom:-24px;margin:0 -24px -24px;padding:12px 24px 24px;background:light-dark(rgba(255,255,255,.92),rgba(31,34,43,.94));border-top:1px solid var(--gline);z-index:1}
 .modal>div{background:var(--panel);border-radius:16px;padding:24px;width:min(460px,100%);display:grid;gap:14px;box-shadow:0 20px 50px #0004}
 .modal h2{margin:0}
+.cnote{margin-top:6px;font-size:13px;color:var(--sl);border-left:3px solid var(--gline);padding-left:8px;max-width:60ch}.cnote b{color:var(--ink);font-weight:600}
+.clist{display:grid;gap:10px}.citem{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--gline)}.citem .body{flex:1;min-width:0}.ctext{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:2px}
 .sprints{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:18px}
 .sp{background:var(--panel);border:1px solid var(--ln);border-radius:14px;padding:16px;text-align:left;cursor:pointer;display:grid;gap:6px}
 .sp[aria-pressed=true]{border-color:var(--pri);box-shadow:0 0 0 2px var(--pri)}.sp b{font-size:17px}.sp small{color:var(--sl)}
@@ -130,6 +134,7 @@ aside{border-right:1px solid var(--gline)}
 .stat.hot{box-shadow:0 8px 28px rgba(196,40,60,.35)}
 .thead,.trow{border-color:light-dark(rgba(40,50,90,.10),rgba(255,255,255,.08))}
 .trow:hover,.nav button:hover,.btn:hover{background:light-dark(rgba(255,255,255,.55),rgba(255,255,255,.06))}
+.btn.pri:hover{background:var(--pri)}
 .nav button[aria-current=true],.chip[aria-pressed=true]{background:light-dark(rgba(47,92,230,.12),rgba(120,150,255,.18))}
 .note.unread{background:light-dark(rgba(47,92,230,.07),rgba(120,150,255,.10))}
 .prog,.track{background:light-dark(rgba(40,50,90,.08),rgba(255,255,255,.08))}
@@ -224,7 +229,7 @@ if(!window.__mockBackend){
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const okUrl=u=>/^https:\/\/\S+$/.test(u||'');
-const S={cfg:null,members:{},tasks:{},notes:[],sprints:{},up:{},handed:false,docTab:'plan',past:null,uid:null,owner:false,me:null,fOwner:'all',fStat:'open',q:'',edit:null,loaded:0};
+const S={cfg:null,members:{},tasks:{},notes:[],comments:{},sprints:{},up:{},handed:false,docTab:'plan',past:null,uid:null,owner:false,me:null,fOwner:'all',fStat:'open',q:'',edit:null,loaded:0};
 let db=null,user=null,pending=false;
 const GCP=[['#2f5ce6','#8fb0ff'],['#7a3cc4','#c9a8ff'],['#007a7a','#5fd4d4'],['#b84a00','#ffa366'],['#c4283c','#ff8a95'],['#0b7a45','#5fd48f'],['#8a6500','#e6c35c'],['#4a55b0','#a8b0ff'],['#b0245f','#ff94c4'],['#1f7a70','#6fd6c8'],['#7a5545','#d8b29a']];
 const GC=GCP.map(([l,d])=>`light-dark(${l},${d})`);
@@ -265,7 +270,7 @@ function row(t,gc){
   const nudge=soon(t)&&!mine&&S.members[t.owner]?.email?` · ${mail(t.owner,`Reminder: ${t.num} due ${fmtDay(t.due)}`,`Hi ${first(t.owner)},\n\nQuick reminder that task ${t.num} is due ${fmtDay(t.due)}:\n${t.text}\n\nTracker: ${location.href.split('#')[0]}`)}`:'';
   const doc=t.needsDoc&&can&&!t.done&&!okUrl(t.docLink)?`<div class="docrow"><input data-doc="${esc(t.id)}" type="url" placeholder="Paste the Teams link to the finished document" value="${esc(t.docLink||'')}" aria-label="Teams link for ${esc(t.num)}"><button class="btn sm" data-savedoc="${esc(t.id)}">Save link</button></div>`:'';
   return `<div class="trow" style="--gc:${gc}"><div class="edge"></div><div><input type="checkbox" class="chk" data-tick="${esc(t.id)}" ${t.done?'checked':''} ${can?'':'disabled'} aria-label="Mark ${esc(t.num)} done"></div>
-  <div class="task ${t.done?'done':''}"><span class="num">${esc(t.num)}</span><span class="txt">${esc(t.text)}</span>${nudge?`<small class="sub">${nudge}</small>`:''}${t.done?`<div class="fin">Finished ${esc(fmtDay(t.actualDate||(t.doneAt||'').slice(0,10)))}${t.actualHours!=null&&t.actualHours!==''?` · took ${esc(t.actualHours)} h`:' · hours not logged'}${can?` <button class="btn ghost sm" data-fin="${esc(t.id)}">Change</button>`:''}</div>`:''}${t.carriedFrom?'<div class="fin">Carried over from '+esc(S.sprints[t.carriedFrom]?.name||'a past sprint')+'</div>':''}<div class="mdue">${duePill(t)}</div>${canManage()||(mine&&t.done)?` <button class="btn ghost sm" data-edit="${esc(t.id)}" aria-label="Edit ${esc(t.num)}">Edit</button>`:''}</div>
+  <div class="task ${t.done?'done':''}"><span class="num">${esc(t.num)}</span><span class="txt">${esc(t.text)}</span>${nudge?`<small class="sub">${nudge}</small>`:''}${t.done?`<div class="fin">Finished ${esc(fmtDay(t.actualDate||(t.doneAt||'').slice(0,10)))}${t.actualHours!=null&&t.actualHours!==''?` · took ${esc(t.actualHours)} h`:' · hours not logged'}${can?` <button class="btn ghost sm" data-fin="${esc(t.id)}">Change</button>`:''}</div>`:''}${t.carriedFrom?'<div class="fin">Carried over from '+esc(S.sprints[t.carriedFrom]?.name||'a past sprint')+'</div>':''}${cmtPreview(t)}<div class="mdue">${duePill(t)}</div>${cmtBtn(t)}${canManage()||(mine&&t.done)?` <button class="btn ghost sm" data-edit="${esc(t.id)}" aria-label="Edit ${esc(t.num)}">Edit</button>`:''}</div>
   <div class="cell c-own"><span class="ownr">${av(t.owner)}${esc(first(t.owner))}</span></div><div class="cell">${stSel}</div><div class="cell c-due">${duePill(t)}</div><div class="cell c-hrs">${esc(t.hours)} h${t.done&&t.actualHours!=null&&t.actualHours!==''?`<br><small class="sub">${esc(t.actualHours)} h actual</small>`:''}</div><div class="cell c-doc">${docPill(t)}</div>${doc}</div>`}
 const thead=`<div class="thead"><div></div><div></div><div>Task</div><div class="c-own">Owner</div><div>Status</div><div class="c-due">Due</div><div class="c-hrs">Hours</div><div class="c-doc">Teams doc</div></div>`;
 function prog(rows){const n=rows.length||1,c={done:0,working:0,stuck:0,todo:0};rows.forEach(t=>c[status(t)]++);return `<div class="prog" title="${c.done} done, ${c.working} working, ${c.stuck} stuck, ${c.todo} not started">${['done','working','stuck','todo'].map(k=>`<i class="s-${k}" style="width:${c[k]/n*100}%"></i>`).join('')}</div>`}
@@ -295,7 +300,13 @@ function vClaim(){
   return `<h1>Welcome! Which one are you?</h1><p class="sub">Pick your name once and the tracker will open on your tasks from now on.</p><div class="claim">${free.map(([k,m])=>`<button data-claim="${esc(k)}">${av(k,'lg')}${esc(m.name)}</button>`).join('')||'<p class="empty">Every name is already linked. Ask the PM to unlink yours in Manage sprint.</p>'}</div>`}
 function vAll(){
   const ts=cur(),goals=S.cfg.goals||[],q=S.q.toLowerCase();
-  const people=Object.keys(S.members).map(k=>{const m=ts.filter(t=>t.owner===k),tot=m.reduce((s,t)=>s+Number(t.hours||0),0),d=m.filter(t=>t.done).reduce((s,t)=>s+Number(t.hours||0),0);return `<div class="person"><div class="row">${av(k,'lg')}<div><b>${esc(name(k))}</b><br><small>${m.filter(t=>t.done).length} of ${m.length} tasks · ${d}/${tot} h</small></div></div><div class="track"><i style="width:${tot?Math.round(d/tot*100):0}%"></i></div></div>`}).join('');
+  const people=Object.keys(S.members).map(k=>{const m=ts.filter(t=>t.owner===k),dn=m.filter(t=>t.done),tot=m.reduce((s,t)=>s+Number(t.hours||0),0),d=dn.reduce((s,t)=>s+Number(t.hours||0),0);
+    const logged=dn.filter(t=>t.actualHours!=null&&t.actualHours!==''),act=logged.reduce((s,t)=>s+Number(t.actualHours||0),0),miss=dn.length-logged.length,hf=x=>Math.round(x*100)/100;
+    const pct=x=>tot?Math.min(100,Math.round(x/tot*100)):0,over=act>tot&&tot>0;
+    return `<div class="person"><div class="row">${av(k,'lg')}<div><b>${esc(name(k))}</b><br><small>${dn.length} of ${m.length} tasks done</small></div></div>
+    <div class="hbar"><span>Planned</span><div class="track" role="img" aria-label="Planned hours of finished tasks: ${hf(d)} of ${hf(tot)}"><i style="width:${pct(d)}%"></i></div><small>${hf(d)}/${hf(tot)} h</small></div>
+    <div class="hbar"><span>Actual</span><div class="track act${over?' over':''}" role="img" aria-label="Actual hours logged: ${hf(act)} of ${hf(tot)} planned"><i style="width:${pct(act)}%"></i></div><small>${hf(act)}/${hf(tot)} h</small></div>
+    ${miss?`<small class="hmiss">${miss} done task${miss>1?'s':''} without hours logged</small>`:''}</div>`}).join('');
   const match=t=>(S.fOwner==='all'||t.owner===S.fOwner)&&({all:true,open:!t.done,done:t.done,soon:soon(t),doc:docMissing(t),stuck:status(t)==='stuck',working:status(t)==='working'}[S.fStat])&&(!q||(t.num+' '+t.text).toLowerCase().includes(q));
   const f=ts.filter(match);
   const ids=[...goals.map(g=>g.id),...new Set(f.map(t=>t.goal).filter(g=>!goals.some(x=>x.id===g)))];
@@ -312,7 +323,7 @@ function vInbox(){
   const ns=S.notes.filter(n=>n.to===S.me).sort((a,b)=>(b.at||'').localeCompare(a.at||''));
   const ds=cur().filter(t=>t.owner===S.me&&soon(t)).sort((a,b)=>a.due.localeCompare(b.due));
   const items=[...ds.map(t=>`<div class="note unread"><span class="dot" style="background:${daysTo(t.due)<0?'var(--stuck)':'var(--soon)'}"></span><div class="body"><b>${esc(t.num)} is ${daysTo(t.due)<0?'overdue':'due '+esc(fmtDay(t.due))}</b><br><small>${esc(t.text)}</small></div></div>`),
-   ...ns.map(n=>`<div class="note ${n.read?'':'unread'}">${av(n.by)}<div class="body"><b>${esc(first(n.by))} finished ${esc(n.num)}</b><br><small>${esc(n.text)}</small></div><small>${esc(new Date(n.at).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}</small></div>`)];
+   ...ns.map(n=>`<div class="note ${n.read?'':'unread'}">${av(n.by)}<div class="body"><b>${esc(first(n.by))} ${n.kind==='comment'?'commented on':'finished'} ${esc(n.num)}</b><br><small>${esc(n.text)}</small></div><small>${esc(new Date(n.at).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}</small></div>`)];
   return `<h1>Inbox</h1><p class="sub">${S.me===pm()?'Your deadlines, plus a note every time a teammate finishes a task.':'Your upcoming deadlines and notes for you.'}</p>
   ${ns.some(n=>!n.read)?'<div class="bar"><button class="btn" id="readAll">Mark all read</button></div>':''}
   <div class="board">${items.join('')||'<p class="empty">All caught up.</p>'}</div>`}
@@ -471,6 +482,17 @@ function finModal(id){
   <form class="form" id="fFin" data-id="${esc(id)}"><label>Actual completion date<input type="date" name="date" value="${esc(t.actualDate||localDay())}" required></label><label>Hours it took<input type="number" name="hours" min="0" step="0.25" value="${esc(t.actualHours??t.hours??'')}" required></label>
   <p class="sub wide">Planned: ${esc(t.hours)} h</p><div class="acts wide"><button class="btn pri">Save</button><button type="button" class="btn" id="closeModal">${t.justDone?'Skip for now':'Cancel'}</button></div></form></div></div>`;
   setTimeout(()=>$('#fFin input[name=hours]')?.focus(),30)}
+function cmtsOf(id){return (S.comments[id]||[])}
+function cmtBtn(t){const n=cmtsOf(t.id).length;return ` <button class="btn ghost sm" data-cmt="${esc(t.id)}" aria-label="${n?n+' comment'+(n>1?'s':'')+' on ':'Comment on '}${esc(t.num)}">${n?`Comments (${n})`:'Comment'}</button>`}
+function cmtPreview(t){const c=cmtsOf(t.id);if(!c.length)return '';const l=c[c.length-1];return `<div class="cnote"><b>${esc(first(l.by))}:</b> ${esc(l.text.length>140?l.text.slice(0,140)+'…':l.text)}</div>`}
+function cmtModal(id){
+  const t=S.tasks[id];if(!t)return;if(!$('#fCmt'))finModal.ret=document.activeElement;const c=cmtsOf(id);
+  const when=a=>new Date(a).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+  $('#modal').innerHTML=`<div class="modal" role="dialog" aria-modal="true" aria-labelledby="mh"><div><h2 id="mh">Comments on ${esc(t.num)}</h2><p class="sub">${esc(t.text)}</p>
+  <div class="clist">${c.map(x=>`<div class="citem">${av(x.by)}<div class="body"><b>${esc(name(x.by))}</b> <small class="sub">${esc(when(x.at))}</small><div class="ctext">${esc(x.text)}</div></div>${x.by===S.me||canManage()?`<button class="btn ghost sm" data-delcmt="${esc(x.id)}" aria-label="Delete comment">Delete</button>`:''}</div>`).join('')||'<p class="empty" style="padding:8px 0">No comments yet. Add context, like a change made after the sprint was planned.</p>'}</div>
+  <form class="form" id="fCmt" data-id="${esc(id)}" style="grid-template-columns:1fr">${S.me?`<label>Add a comment<textarea name="text" required style="min-height:80px" placeholder="e.g. We're no longer sourcing a metal plate, so this step is skipped."></textarea></label>
+  <div class="acts"><button class="btn pri">Post comment</button><button type="button" class="btn" id="closeModal">Close</button></div>`:'<p class="sub">Pick your name first to comment.</p><div class="acts"><button type="button" class="btn" id="closeModal">Close</button></div>'}</form></div></div>`;
+  setTimeout(()=>$('#fCmt textarea')?.focus(),30)}
 function editModal(id){
   const t=S.tasks[id];if(!t)return;const pmE=canManage(),fin=t.done&&(t.owner===S.me||pmE);if(!pmE&&!fin)return;
   finModal.ret=document.activeElement;const c=S.cfg,mk=Object.keys(S.members);
@@ -547,6 +569,8 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
   else if(d.claim){try{await db.doc('members/'+d.claim).update({userId:S.uid});S.me=d.claim}catch(x){toast('Could not link. Ask Iayan to share the tracker with you as an Editor.')}render()}
   else if(d.savedoc){const v=$(`[data-doc="${CSS.escape(d.savedoc)}"]`).value.trim();if(v&&!okUrl(v))return toast('Paste a full link that starts with https://');b.blur();await db.doc('tasks/'+d.savedoc).update({docLink:v});toast(v?'Link saved. You can mark it done now.':'Link removed.');render()}
   else if(d.edit){editModal(d.edit)}
+  else if(d.cmt){cmtModal(d.cmt)}
+  else if(d.delcmt){if(b.dataset.sure){await db.doc('comments/'+d.delcmt).delete();toast('Comment deleted.')}else{b.dataset.sure=1;b.textContent='Click again to delete'}}
   else if(b.id==='delTaskM'){if(b.dataset.sure){await db.doc('tasks/'+b.dataset.id).delete();$('#modal').innerHTML='';toast('Task deleted.')}else{b.dataset.sure=1;b.textContent='Click again to delete'}}
   else if(d.unlink){await db.doc('members/'+d.unlink).update({userId:null});toast('Login unlinked. They can pick their name again.')}
   else if(b.id==='cancelEdit'){S.edit=null;render()}
@@ -554,7 +578,11 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
   else if(b.id==='readAll'){for(const n of S.notes.filter(n=>n.to===S.me&&!n.read))await db.doc('notifications/'+n.id).update({read:true})}});
 document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,v=Object.fromEntries(new FormData(f));document.activeElement?.blur();
   try{
-  if(f.id==='fEditT'){const id=f.dataset.id,u={};
+  if(f.id==='fCmt'){const id=f.dataset.id,t=S.tasks[id],txt=(v.text||'').trim();if(!txt)return;f.text.value='';
+    await db.collection('comments').add({taskId:id,by:S.me,text:txt,at:new Date().toISOString()});
+    for(const to of new Set([t.owner,pm()]))if(to&&to!==S.me&&S.members[to])try{await db.collection('notifications').add({kind:'comment',to,by:S.me,taskId:id,num:t.num,text:txt,at:new Date().toISOString(),read:false})}catch(e){}
+    toast('Comment posted.')}
+  else if(f.id==='fEditT'){const id=f.dataset.id,u={};
     if('num' in v)Object.assign(u,{num:v.num.trim(),goal:v.goal,owner:v.owner,hours:Number(v.hours),due:v.due,needsDoc:v.needsDoc==='1',text:v.text.trim()});
     if('date' in v)Object.assign(u,{actualDate:v.date,actualHours:v.ahours===''?null:Number(v.ahours)});
     await db.doc('tasks/'+id).update(u);$('#modal').innerHTML='';finModal.ret?.focus?.();toast('Saved.')}
@@ -587,6 +615,7 @@ function pickMe(){
   db.collection('members').onSnapshot(s=>{S.members=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));pickMe();softRender()});
   db.collection('tasks').onSnapshot(s=>{if(!s.metadata.fromCache)done();S.tasks=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));softRender()});
   db.collection('sprints').onSnapshot(s=>{S.sprints=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));softRender()});
+  db.collection('comments').onSnapshot(s=>{const m={};s.docs.forEach(d=>{const x={id:d.id,...d.data()};(m[x.taskId]=m[x.taskId]||[]).push(x)});Object.values(m).forEach(a=>a.sort((p,q)=>(p.at||'').localeCompare(q.at||'')));S.comments=m;softRender();if($('#fCmt')){const ta=$('#fCmt textarea'),keep=ta?.value,foc=document.activeElement===ta;cmtModal($('#fCmt').dataset.id);const nt=$('#fCmt textarea');if(nt){nt.value=keep||'';if(!foc)nt.blur()}}});
   db.collection('notifications').onSnapshot(s=>{S.notes=s.docs.map(d=>({id:d.id,...d.data()}));softRender()});
 })();
 }
