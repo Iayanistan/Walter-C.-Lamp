@@ -75,6 +75,8 @@ textarea{width:100%;min-height:140px}
 .person{background:var(--panel);border:1px solid var(--ln);border-radius:14px;padding:14px 16px;display:grid;gap:8px}
 .person .row{display:flex;align-items:center;gap:10px}.person small{color:var(--sl)}
 .track{height:8px;background:var(--hov);border-radius:4px;overflow:hidden}.track i{display:block;height:100%;background:var(--done)}
+.hbar{display:grid;grid-template-columns:52px 1fr auto;align-items:center;gap:8px}.hbar span{font-size:12px;font-weight:600;color:var(--sl)}.hbar small{font-size:12px;font-variant-numeric:tabular-nums;min-width:56px;text-align:right}
+.track.act i{background:light-dark(#0b6bcb,#5aa9ff)}.track.over i{background:var(--stuck)}.hmiss{font-size:12px;color:var(--sl)}
 .card{background:var(--panel);border:1px solid var(--ln);border-radius:14px;padding:24px;margin-top:16px}
 .card h2{margin-top:0}
 .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}
@@ -298,7 +300,13 @@ function vClaim(){
   return `<h1>Welcome! Which one are you?</h1><p class="sub">Pick your name once and the tracker will open on your tasks from now on.</p><div class="claim">${free.map(([k,m])=>`<button data-claim="${esc(k)}">${av(k,'lg')}${esc(m.name)}</button>`).join('')||'<p class="empty">Every name is already linked. Ask the PM to unlink yours in Manage sprint.</p>'}</div>`}
 function vAll(){
   const ts=cur(),goals=S.cfg.goals||[],q=S.q.toLowerCase();
-  const people=Object.keys(S.members).map(k=>{const m=ts.filter(t=>t.owner===k),tot=m.reduce((s,t)=>s+Number(t.hours||0),0),d=m.filter(t=>t.done).reduce((s,t)=>s+Number(t.hours||0),0);return `<div class="person"><div class="row">${av(k,'lg')}<div><b>${esc(name(k))}</b><br><small>${m.filter(t=>t.done).length} of ${m.length} tasks · ${d}/${tot} h</small></div></div><div class="track"><i style="width:${tot?Math.round(d/tot*100):0}%"></i></div></div>`}).join('');
+  const people=Object.keys(S.members).map(k=>{const m=ts.filter(t=>t.owner===k),dn=m.filter(t=>t.done),tot=m.reduce((s,t)=>s+Number(t.hours||0),0),d=dn.reduce((s,t)=>s+Number(t.hours||0),0);
+    const logged=dn.filter(t=>t.actualHours!=null&&t.actualHours!==''),act=logged.reduce((s,t)=>s+Number(t.actualHours||0),0),miss=dn.length-logged.length,hf=x=>Math.round(x*100)/100;
+    const pct=x=>tot?Math.min(100,Math.round(x/tot*100)):0,over=act>tot&&tot>0;
+    return `<div class="person"><div class="row">${av(k,'lg')}<div><b>${esc(name(k))}</b><br><small>${dn.length} of ${m.length} tasks done</small></div></div>
+    <div class="hbar"><span>Planned</span><div class="track" role="img" aria-label="Planned hours of finished tasks: ${hf(d)} of ${hf(tot)}"><i style="width:${pct(d)}%"></i></div><small>${hf(d)}/${hf(tot)} h</small></div>
+    <div class="hbar"><span>Actual</span><div class="track act${over?' over':''}" role="img" aria-label="Actual hours logged: ${hf(act)} of ${hf(tot)} planned"><i style="width:${pct(act)}%"></i></div><small>${hf(act)}/${hf(tot)} h</small></div>
+    ${miss?`<small class="hmiss">${miss} done task${miss>1?'s':''} without hours logged</small>`:''}</div>`}).join('');
   const match=t=>(S.fOwner==='all'||t.owner===S.fOwner)&&({all:true,open:!t.done,done:t.done,soon:soon(t),doc:docMissing(t),stuck:status(t)==='stuck',working:status(t)==='working'}[S.fStat])&&(!q||(t.num+' '+t.text).toLowerCase().includes(q));
   const f=ts.filter(match);
   const ids=[...goals.map(g=>g.id),...new Set(f.map(t=>t.goal).filter(g=>!goals.some(x=>x.id===g)))];
