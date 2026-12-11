@@ -39,3 +39,16 @@ Anyone can create an account on the sign-in page, but an account sees nothing un
 2. That email is on the team list (Manage sprint → Team).
 
 So the team list is what restricts who gets in. To also stop strangers from creating empty accounts, turn off sign-up in Firebase (Authentication → Settings → User actions → uncheck "Enable create (sign-up)") and create accounts yourself under Authentication → Users → Add user.
+
+## Multiple teams + admin monitoring
+
+One site, one Firebase project, separate team spaces. Each team's data lives under `teams/<team>/` and only that team's members can read or write it. Every change is appended to `activity/`, which only site admins can read (the sidebar tells everyone that changes are logged).
+
+**One-time setup (in this order):**
+1. Firebase console → Firestore → Data → **Start collection** `supers` → Document ID = your sign-in email in lowercase → add any field (e.g. `role` = `admin`) → Save. This makes you a site admin; nobody can do this from the app.
+2. Reload the site. An **Admin** tab appears. Click **Move into team** to copy the current tracker into its own team space (nothing is deleted; the old copy stays as an admin-only backup).
+3. Firestore → Rules → paste `docs/firestore.rules` → **Publish**.
+
+**Adding a team:** Admin → Add a team (team name, PM name, PM email). The PM signs in with that email, picks their name, and adds teammates in Manage sprint → Team. Teammates can only be added to the PM's own team and can't be made admins.
+
+**Monitoring:** Admin → Activity shows the latest 300 changes across all teams, live, filterable by team. Admin → Teams → **Open** lets you view and edit any team's tracker.
