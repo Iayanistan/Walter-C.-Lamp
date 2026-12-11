@@ -519,8 +519,12 @@ function finModal(id){
   const t=S.tasks[id];if(!t)return;finModal.ret=document.activeElement;
   $('#modal').innerHTML=`<div class="modal" role="dialog" aria-modal="true" aria-labelledby="mh"><div><h2 id="mh">${t.justDone?'Nice work!':'Completion details'}</h2><p class="sub">${esc(t.num)} ${esc(t.text)}</p>
   <form class="form" id="fFin" data-id="${esc(id)}"><label>Actual completion date<input type="date" name="date" value="${esc(t.actualDate||localDay())}" required></label><label>Hours it took<input type="number" name="hours" min="0" step="0.25" value="${esc(t.actualHours??t.hours??'')}" required></label>
+  <label class="wide"><span>Comment <small class="sub" style="font-weight:400">(optional)</small></span><textarea name="cmt" style="min-height:70px" placeholder="Anything the team should know, e.g. a change from the plan"></textarea></label>
   <p class="sub wide">Planned: ${esc(t.hours)} h</p><div class="acts wide"><button class="btn pri">Save</button><button type="button" class="btn" id="closeModal">${t.justDone?'Skip for now':'Cancel'}</button></div></form></div></div>`;
   setTimeout(()=>$('#fFin input[name=hours]')?.focus(),30)}
+async function addComment(id,txt){const t=S.tasks[id];if(!t||!txt)return;
+  await db.collection('comments').add({taskId:id,by:S.me||t.owner,text:txt,at:new Date().toISOString()});
+  for(const to of new Set([t.owner,pm()]))if(to&&to!==S.me&&S.members[to])try{await db.collection('notifications').add({kind:'comment',to,by:S.me||t.owner,taskId:id,num:t.num,text:txt,at:new Date().toISOString(),read:false})}catch(e){}}
 function cmtsOf(id){return (S.comments[id]||[])}
 function cmtBtn(t){const n=cmtsOf(t.id).length;return ` <button class="btn ghost sm" data-cmt="${esc(t.id)}" aria-label="${n?n+' comment'+(n>1?'s':'')+' on ':'Comment on '}${esc(t.num)}">${n?`Comments (${n})`:'Comment'}</button>`}
 function cmtPreview(t){const c=cmtsOf(t.id);if(!c.length)return '';const l=c[c.length-1];return `<div class="cnote"><b>${esc(first(l.by))}:</b> ${esc(l.text.length>140?l.text.slice(0,140)+'…':l.text)}</div>`}
@@ -540,7 +544,7 @@ function editModal(id){
   <label>Owner<select name="owner">${mk.map(k=>opt(k,t.owner)).join('')}</select></label><label>Planned hours<input type="number" step="0.5" min="0" name="hours" value="${esc(t.hours??1)}"></label>
   <label>Due<input type="date" name="due" value="${esc(t.due||'')}" required></label><label>Needs a document in Teams<select name="needsDoc"><option value="0">No</option><option value="1" ${t.needsDoc?'selected':''}>Yes</option></select></label>
   <label class="wide">Task<textarea name="text" style="min-height:80px" required>${esc(t.text||'')}</textarea></label>`:'';
-  const done=fin?`${pmE?'<h3 class="wide" style="margin:8px 0 0;font-size:15px">Completion</h3>':''}<label>Actual completion date<input type="date" name="date" value="${esc(t.actualDate||(t.doneAt||'').slice(0,10)||localDay())}" required></label><label>Hours it took<input type="number" name="ahours" min="0" step="0.25" value="${esc(t.actualHours??'')}" placeholder="Planned ${esc(t.hours)} h"></label>`:'';
+  const done=fin?`${pmE?'<h3 class="wide" style="margin:8px 0 0;font-size:15px">Completion</h3>':''}<label>Actual completion date<input type="date" name="date" value="${esc(t.actualDate||(t.doneAt||'').slice(0,10)||localDay())}" required></label><label>Hours it took<input type="number" name="ahours" min="0" step="0.25" value="${esc(t.actualHours??'')}" placeholder="Planned ${esc(t.hours)} h"></label><label class="wide"><span>Add a comment <small class="sub" style="font-weight:400">(optional)</small></span><textarea name="cmt" style="min-height:70px" placeholder="Anything the team should know, e.g. a change from the plan"></textarea></label>`:'';
   $('#modal').innerHTML=`<div class="modal" role="dialog" aria-modal="true" aria-labelledby="mh"><div><h2 id="mh">Edit ${esc(t.num)}</h2>${pmE?'':`<p class="sub">${esc(t.text)}</p>`}
   <form class="form" id="fEditT" data-id="${esc(id)}" style="margin-top:12px">${task}${done}
   <div class="acts wide"><button class="btn pri">Save</button><button type="button" class="btn" id="closeModal">Cancel</button>${pmE?`<button type="button" class="btn warn" id="delTaskM" data-id="${esc(id)}" style="margin-left:auto">Delete task</button>`:''}</div></form></div></div>`;
@@ -640,15 +644,12 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
   try{
   if(f.id==='fTeam'){const id=await S.admin.createTeam(v);S.adminTeams=await S.admin.teams();toast(`Team created. ${esc(v.pmEmail)} can sign in now.`);f.reset()}
   else if(f.id==='fMigrate'){const n=await S.admin.migrate(v.name.trim());toast(`Moved ${n} records. Reloading…`);setTimeout(()=>location.reload(),1200)}
-  else if(f.id==='fCmt'){const id=f.dataset.id,t=S.tasks[id],txt=(v.text||'').trim();if(!txt)return;f.text.value='';
-    await db.collection('comments').add({taskId:id,by:S.me,text:txt,at:new Date().toISOString()});
-    for(const to of new Set([t.owner,pm()]))if(to&&to!==S.me&&S.members[to])try{await db.collection('notifications').add({kind:'comment',to,by:S.me,taskId:id,num:t.num,text:txt,at:new Date().toISOString(),read:false})}catch(e){}
-    toast('Comment posted.')}
+  else if(f.id==='fCmt'){const txt=(v.text||'').trim();if(!txt)return;f.text.value='';await addComment(f.dataset.id,txt);toast('Comment posted.')}
   else if(f.id==='fEditT'){const id=f.dataset.id,u={};
     if('num' in v)Object.assign(u,{num:v.num.trim(),goal:v.goal,owner:v.owner,hours:Number(v.hours),due:v.due,needsDoc:v.needsDoc==='1',text:v.text.trim()});
     if('date' in v)Object.assign(u,{actualDate:v.date,actualHours:v.ahours===''?null:Number(v.ahours)});
-    await db.doc('tasks/'+id).update(u);$('#modal').innerHTML='';finModal.ret?.focus?.();toast('Saved.')}
-  else if(f.id==='fFin'){await db.doc('tasks/'+f.dataset.id).update({actualDate:v.date,actualHours:Number(v.hours)});$('#modal').innerHTML='';toast('Completion details saved.')}
+    await db.doc('tasks/'+id).update(u);if((v.cmt||'').trim())await addComment(id,v.cmt.trim());$('#modal').innerHTML='';finModal.ret?.focus?.();toast('Saved.')}
+  else if(f.id==='fFin'){await db.doc('tasks/'+f.dataset.id).update({actualDate:v.date,actualHours:Number(v.hours)});if((v.cmt||'').trim())await addComment(f.dataset.id,v.cmt.trim());$('#modal').innerHTML='';toast('Completion details saved.')}
   else if(f.id==='fPM'){if(v.pm===pm()&&!f.dataset.same){f.dataset.same=1;return toast('That keeps the same PM. Press the button again to start the next sprint anyway.')}if(!f.dataset.sure){f.dataset.sure=1;f.querySelector('button').textContent='Click again to confirm: end '+S.cfg.name;return}await changePM(v.pm)}
   else if(f.id==='fLoad'){f.querySelector('button').disabled=true;f.querySelector('button').textContent='Loading…';await loadPlan(v)}
   else if(f.id==='fSprint'){const goals=v.goals.split('\n').map(s=>s.trim()).filter(Boolean).map(t=>({id:t.split(/\s/)[0],text:t}));
