@@ -91,6 +91,45 @@ spill:
   clear_frames: 15          # consecutive clean frames before the spill is considered cleared
   baseline_frames: 20       # frames averaged to build the "empty bench" mask at start
 
+# Depth + colour spill detection (RGB-D camera). See spillpoc/{bench_model,free_space,depth_spill}.py
+# and scripts/calibrate_bench.py. Heights are metres above the calibrated bench top.
+depth:
+  source: realsense          # "realsense", or a folder recorded with scripts/record_rgbd.py
+  realsense:
+    width: 848
+    height: 480
+    fps: 30
+    serial: null             # pick one camera when several are plugged in
+    spatial_filter: true
+    temporal_filter: true    # hole filling stays OFF: missing depth is a spill cue
+    emitter: true            # IR dot projector: gives a plain bench texture to match on
+  bench_file: models/bench.npz   # written by scripts/calibrate_bench.py
+  calibration:
+    frames: 30
+    inlier_tol_m: 0.004      # a point within 4 mm of the plane counts as bench
+    min_valid_fraction: 0.8  # a pixel must return depth in 80 % of frames to be trusted
+  free_space:                # where a spill may be (everything else is ignored)
+    occupied_height_m: 0.010 # taller than this above the bench = equipment / arm / hand
+    min_tall_area: 80        # px; smaller tall specks are noise
+    use_detector_boxes: true # also exclude YOLO vessel boxes (catches clear glass)
+    box_margin_px: 12
+    edge_margin_px: 6        # keep clear of object edges, where depth "flies"
+    glass_reach_px: 8        # missing depth this close to equipment = glass wall, not spill
+    bench_erode_px: 4        # ignore the outer rim of the bench
+    settle_frames: 5         # a pixel must be free this many frames in a row
+    hold_frames: 5           # ...and stays occupied this many frames after the object leaves
+  spill:
+    cues: [raised, hole, sunk]
+    raised_min_m: 0.0015     # a puddle/film must stand at least 1.5 mm proud of the bench...
+    sunk_min_m: 0.004        # ...or read 4 mm below it (mirror-like liquid)
+    k_sigma: 4.0             # ...and beat 4x that pixel's calibrated noise
+    ema_alpha: 0.4           # temporal smoothing of height (1 = none)
+    open_kernel: 3
+    blob_join_px: 5          # merge colour/depth fragments this close together
+    color_min_area: 250      # px of colour alone that make a spill
+    depth_min_area: 400      # px of depth evidence alone that make a spill
+    fusion: sum              # "sum": colour/min + depth/min >= 1   "both": each >= half
+
 protocol:
   name: "Two-material iodine test (solid then liquid)"
   stable_s: 2.0             # how long a condition must hold to count as "done"

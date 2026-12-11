@@ -71,7 +71,8 @@ def draw_scene(frame: np.ndarray, scene: SceneState, spill: SpillReport,
 
 def draw_panel(out: np.ndarray, proto: Protocol, spill: SpillReport, scene: SceneState,
                fps: float, weights_label: str, recent_events: list[str],
-               baseline_status: str) -> np.ndarray:
+               baseline_status: str,
+               keys: str = "q quit  r reset  b re-baseline  c ack spill  a allowed  s snap") -> np.ndarray:
     h, w = out.shape[:2]
     panel_w = 420
     canvas = np.zeros((h, w + panel_w, 3), dtype=np.uint8)
@@ -145,6 +146,40 @@ def draw_panel(out: np.ndarray, proto: Protocol, spill: SpillReport, scene: Scen
         _text(p, e[:52], (x0, y), 0.4, (190, 190, 190)); y += 15
 
     # Keys.
-    _text(p, "q quit  r reset  b re-baseline  c ack spill  a allowed  s snap",
-          (x0, h - 12), 0.38, (130, 130, 130))
+    _text(p, keys, (x0, h - 12), 0.38, (130, 130, 130))
     return canvas
+
+
+# ---- depth pipeline layers ---------------------------------------------------------------
+CUE_COLORS = {"raised": (0, 165, 255), "hole": (255, 0, 255), "sunk": (255, 255, 0)}
+
+
+def draw_free_space(out: np.ndarray, free: np.ndarray, occupied: np.ndarray,
+                    cue_masks: dict[str, np.ndarray] | None = None) -> np.ndarray:
+    """Faint green on open bench (valid spill area), grey on occupied, cue colours on top."""
+    out = out.copy()
+    tint = np.zeros_like(out)
+    tint[free > 0] = (0, 160, 0)
+    tint[occupied > 0] = (90, 90, 90)
+    out = cv2.addWeighted(out, 1.0, tint, 0.15, 0)
+    edges = cv2.Canny(free, 50, 150)
+    out[edges > 0] = (0, 220, 0)
+    for name, m in (cue_masks or {}).items():
+        if name in CUE_COLORS:
+            sel = m > 0
+            out[sel] = (0.4 * out[sel] + 0.6 * np.array(CUE_COLORS[name])).astype(np.uint8)
+    return out
+
+
+def depth_inset(delta: np.ndarray, free: np.ndarray, range_m: float = 0.010,
+                width: int = 320) -> np.ndarray:
+    """Height-above-bench heat map (+-range_m), no-depth in magenta, non-free darkened."""
+    d = np.nan_to_num(delta, nan=0.0)
+    norm = np.clip((d + range_m) / (2 * range_m) * 255, 0, 255).astype(np.uint8)
+    img = cv2.applyColorMap(norm, cv2.COLORMAP_TURBO)
+    img[~np.isfinite(delta)] = (255, 0, 255)
+    img[free == 0] = (img[free == 0] * 0.35).astype(np.uint8)
+    h = int(img.shape[0] * width / img.shape[1])
+    img = cv2.resize(img, (width, h), interpolation=cv2.INTER_NEAREST)
+    _text(img, f"height vs bench  +/-{range_m * 1000:.0f} mm", (6, 16), 0.42)
+    return img

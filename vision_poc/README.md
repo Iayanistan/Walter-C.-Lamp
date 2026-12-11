@@ -94,6 +94,64 @@ step below is what closes the remaining gap on your own dish.
 Fallback without Roboflow: `python scripts\pseudo_label.py` lets the trained model propose boxes on
 your frames; press `a` to accept a frame or `d` to discard, then fine-tune as above.
 
+## Depth + colour spill detection (RGB-D camera)
+
+The colour-only method above has two blind spots: it can't see **clear liquids**, and it decides
+where a spill is "allowed" from vessel boxes only. The depth pipeline fixes both. It first works out
+**where a spill could physically be**, meaning open bench not covered by equipment, the arm or a hand. It
+then looks for spill evidence only there.
+
+```
+RGB-D frame ─► BenchModel ─► height above bench, per pixel (any camera tilt)
+                  │
+                  ├─► FreeSpaceModel ─► free = bench ∧ ¬(tall ∪ YOLO boxes ∪ glass walls), settled
+                  │                       └─ "where may a spill be?" (green layer in the demo)
+                  │
+colour masks ─────┴─► DepthSpillDetector, inside free only:
+                        colour   HSV material masks (existing segmenter)
+                        raised   1.5 mm+ above the bench but under 10 mm (puddle, film, grains)
+                        hole     bench pixel that has stopped returning depth (clear/shiny liquid)
+                        sunk     reads below the bench (mirror-like liquid reflecting the room)
+                      score = colour_px/250 + depth_px/400 ≥ 1  →  SPILL after 5 frames
+```
+
+| File | What it does |
+|---|---|
+| `spillpoc/rgbd.py` | RealSense source (depth aligned to colour, hole filling **off**), recorded-folder source, recorder |
+| `spillpoc/bench_model.py` | RANSAC bench plane, per-pixel baseline height + noise, bench region, save/load `.npz` |
+| `spillpoc/free_space.py` | Free-space model: the mask of pixels where a spill may occur |
+| `spillpoc/depth_spill.py` | Depth cues + colour fusion → `SpillReport` (same protocol/overlay/event log as before) |
+| `spillpoc/synthetic.py` | Synthetic tilted-bench RGB-D renderer for tests and a hardware-free demo |
+
+```powershell
+python scripts\run_depth_demo.py --source synthetic            # no hardware: scripted 10 s bench story
+python scripts\record_rgbd.py data\rgbd\empty_bench           # record (SPACE start/stop)
+python scripts\calibrate_bench.py [--roi]                      # clear bench, SPACE -> models\bench.npz
+python scripts\run_depth_demo.py                               # live; f free-space layer, d heat map
+python -m pytest tests -q                                       # 18 synthetic tests, ~30 s
+```
+
+**How the free-space model decides "occupied":** a pixel standing more than 10 mm above the calibrated
+bench (equipment, arm, hand), anything inside a YOLO vessel box, and depth dropouts within 8 px of
+either (glass walls return no depth). Everything gets a 6 px edge margin. A pixel has to stay free for
+5 frames before spills are looked for there, and stays occupied for 5 frames after an object leaves,
+so a passing hand does not trigger an alarm. Dropouts further from equipment stay visible, so liquid
+that overflows and pools around a beaker's base is still caught. The model is geometric, so it needs no
+training data. Its masks are also exactly the labels you would need to train a segmentation network
+later.
+
+**Choosing and placing the camera.** Depth noise grows with distance squared. `calibrate_bench.py`
+prints the measured noise and the thinnest raised spill it can see. As a rough guide, a D405 at
+30–50 cm resolves 1–2 mm puddles. A D435 at 60 cm+ is too noisy for that (only ~5 mm+ shows as
+"raised"), so thin spills then depend on colour and the hole/sunk cues. Clear liquids on a matte
+bench produce those cues reliably with an IR-stereo camera. Keep the emitter on.
+
+**Known limits.** Clear glassware with no rim tall enough for depth and no YOLO box gets treated as
+bench, and its walls can then look like a clear-liquid spill. Keep the detector on (the default) or
+calibrate with that glassware in place. A spill closer than the edge margin to equipment is only seen
+once it spreads past the margin. Spills taller than `occupied_height_m` (a heap of powder) count as
+equipment.
+
 ## Calibrating the material colours
 
 ```powershell
