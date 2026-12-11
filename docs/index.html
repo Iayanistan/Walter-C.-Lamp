@@ -184,7 +184,7 @@ input,select:not(.pill),textarea{padding:8px 10px;min-height:40px}.me select{fon
 }
 @media(prefers-reduced-motion:no-preference){.toast{animation:up .2s ease-out}@keyframes up{from{opacity:0;transform:translate(-50%,10px)}}.trow{transition:background .1s}}
 </style></head><body>
-<div class="app"><aside><div class="logo"><i>W</i><span>Walter Sprint Tracker<small id="teamName" class="tname"></small></span></div><div class="nav" id="tabs"></div><div class="me" id="who"></div></aside>
+<div class="app"><aside><div class="logo"><i id="logoI">W</i><span id="appTitle">Walter Sprint Tracker</span><small id="teamName" hidden></small></div><div class="nav" id="tabs"></div><div class="me" id="who"></div></aside>
 <main id="main"><p class="empty" id="loading">Loading…</p></main></div>
 <div id="modal"></div>
 <script type="module">
@@ -215,15 +215,16 @@ if(!window.__mockBackend){
  const admin={
   teams:async()=>(await F.getDocs(F.collection(fs,'teams'))).docs.map(d=>({id:d.id,...d.data()})),
   open:id=>{try{localStorage.setItem('adminTeam',id)}catch(e){}location.reload()},
-  createTeam:async({name,pmName,pmEmail})=>{const id=name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)||('team-'+Date.now().toString(36));
+  createTeam:async({name,title,pmName,pmEmail})=>{const id=name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)||('team-'+Date.now().toString(36));
    if((await F.getDoc(raw('teams/'+id))).exists())throw new Error('A team with that name already exists.');
    const em=pmEmail.trim().toLowerCase(),today=new Date(),end=new Date(Date.now()+13*864e5),iso=d=>d.toISOString().slice(0,10);
    const b=F.writeBatch(fs);
-   b.set(raw('teams/'+id),{name,pmEmail:em,createdAt:F.serverTimestamp(),createdBy:EMAIL});
+   b.set(raw('teams/'+id),{name,title:(title||'').trim(),pmEmail:em,createdAt:F.serverTimestamp(),createdBy:EMAIL});
    b.set(raw(`teams/${id}/members/pm`),{name:pmName,email:em,role:'Project manager',userId:null});
    b.set(raw(`teams/${id}/config/sprint`),{name:'Sprint 1',current:'s1',start:iso(today),end:iso(end),pm:'pm',goals:[],quarterGoals:[],remindDays:2});
    b.set(raw('allow/'+em),{team:id,member:'pm',admin:true});
    await b.commit();F.addDoc(F.collection(fs,'activity'),{team:id,by:EMAIL,op:'create team',path:'teams/'+id,fields:{name,pmEmail:em},at:F.serverTimestamp()}).catch(()=>{});return id},
+  rename:async(id,{name,title})=>{await F.updateDoc(raw('teams/'+id),{name,title});F.addDoc(F.collection(fs,'activity'),{team:id,by:EMAIL,op:'rename team',path:'teams/'+id,fields:{name,title},at:F.serverTimestamp()}).catch(()=>{})},
   activity:(n,e)=>F.onSnapshot(F.query(F.collection(fs,'activity'),F.orderBy('at','desc'),F.limit(300)),q=>n(q.docs.map(d=>({id:d.id,...d.data(),at:d.data().at?.toDate?.()||null}))),e),
   legacy:async()=>{try{return (await F.getDoc(raw('config/sprint'))).exists()}catch(e){return false}},
   migrate:async(name)=>{const id=name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)||'team-1';
@@ -257,8 +258,8 @@ if(!window.__mockBackend){
   const email=(u.email||'').toLowerCase();EMAIL=email;
   let me=null,sup=false;try{me=(await F.getDoc(raw('allow/'+email))).data()||null}catch(e){}try{sup=(await F.getDoc(raw('supers/'+email))).exists()}catch(e){}
   let pick=null;try{pick=localStorage.getItem('adminTeam')}catch(e){}
-  TEAM=sup&&pick?pick:(me?.team||null);let teamName='';if(TEAM){try{teamName=(await F.getDoc(raw('teams/'+TEAM))).data()?.name||''}catch(e){}}
-  window.__setBackend({db,email,team:TEAM,homeTeam:me?.team||null,teamName,isSuper:sup,admin:sup?admin:null,signOut:()=>{try{localStorage.removeItem('adminTeam')}catch(e){}return A.signOut(auth)},user:{id:async()=>u.uid,isOwner:async()=>sup||!!me?.admin}});
+  TEAM=sup&&pick?pick:(me?.team||null);let teamName='',teamTitle='';if(TEAM){try{const td=(await F.getDoc(raw('teams/'+TEAM))).data()||{};teamName=td.name||'';teamTitle=td.title||(td.migrated?'Walter Sprint Tracker':'')}catch(e){}}
+  window.__setBackend({db,email,team:TEAM,homeTeam:me?.team||null,teamName,teamTitle,isSuper:sup,admin:sup?admin:null,signOut:()=>{try{localStorage.removeItem('adminTeam')}catch(e){}return A.signOut(auth)},user:{id:async()=>u.uid,isOwner:async()=>sup||!!me?.admin}});
  });
  }
 }
@@ -321,6 +322,7 @@ function renderNav(){
   $('#tabs').innerHTML=T.map(([k,l,sh])=>`<button data-tab="${k}" aria-label="${l}" aria-current="${cur===k}">${svg(k)}<span class="l">${l}</span><span class="s" aria-hidden="true">${sh}</span>${k==='inbox'&&unread?`<span class="badge">${unread}</span>`:''}</button>`).join('');
   const viewAs=S.owner||!S.uid?`<select id="viewAs" aria-label="View as"><option value="">View as…</option>${Object.keys(S.members).map(k=>`<option value="${esc(k)}" ${k===S.me?'selected':''}>${esc(name(k))}</option>`).join('')}</select>`:'';
   const tn=$('#teamName');if(tn)tn.textContent=S.teamName||'';
+  const ttl=trackerTitle();if($('#appTitle').textContent!==ttl){$('#appTitle').textContent=ttl;$('#logoI').textContent=(ttl.match(/[A-Za-z0-9]/)||['W'])[0].toUpperCase();document.title=ttl}
   $('#who').innerHTML=`<button class="btn sm" id="signOut" style="justify-self:start">Sign out</button><small class="hint">Changes are logged for the site admin.</small>`+(S.me?`<div class="row">${av(S.me,'lg')}<div><b>${esc(name(S.me))}</b><div>${S.me===pm()?'Project manager':esc(S.members[S.me]?.role||'Team member')}</div></div></div>`:'<span class="hint">Not linked yet</span>')+viewAs;
 }
 function vMine(){
@@ -555,22 +557,26 @@ function editModal(id){
   <div class="acts wide"><button class="btn pri">Save</button><button type="button" class="btn" id="closeModal">Cancel</button>${pmE?`<button type="button" class="btn warn" id="delTaskM" data-id="${esc(id)}" style="margin-left:auto">Delete task</button>`:''}</div></form></div></div>`;
   setTimeout(()=>$('#fEditT input,#fEditT textarea')?.focus(),30)}
 window.__label=p=>{const [k,id]=String(p).split('/');return k==='tasks'?(S.tasks[id]?.num||''):k==='members'?(S.members[id]?.name||''):k==='comments'?(S.tasks[S.comments&&Object.values(S.comments).flat().find(c=>c.id===id)?.taskId]?.num||''):''};
+function renameModal(id){const t=(S.adminTeams||[]).find(x=>x.id===id);if(!t)return;finModal.ret=document.activeElement;
+  $('#modal').innerHTML=`<div class="modal" role="dialog" aria-modal="true" aria-labelledby="mh"><div><h2 id="mh">Rename ${esc(t.name||t.id)}</h2>
+  <form class="form" id="fRen" data-id="${esc(id)}" style="grid-template-columns:1fr;margin-top:8px"><label>Team name<input name="name" value="${esc(t.name||'')}" required></label><label>Tracker title (top-left corner)<input name="title" value="${esc(t.title||'')}" placeholder="${esc((t.name||'Team')+' Sprint Tracker')}"></label><p class="sub" style="font-size:14px">Leave the title empty to use “team name + Sprint Tracker”.</p>
+  <div class="acts"><button class="btn pri">Save</button><button type="button" class="btn" id="closeModal">Cancel</button></div></form></div></div>`;setTimeout(()=>$('#fRen input')?.focus(),30)}
 function vAdmin(){
   const teams=S.adminTeams||[],tname=id=>teams.find(t=>t.id===id)?.name||id;
   const when=d=>d?d.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'just now';
   const kinds={tasks:'task',members:'member',config:'sprint settings',sprints:'past sprint',notifications:'notification',comments:'comment',allow:'sign-in list',teams:'team'};
-  const verb={set:'saved',update:'changed',delete:'deleted',add:'added',import:'imported','create team':'created team','move into team':'moved data into team'};
+  const verb={'rename team':'renamed team',set:'saved',update:'changed',delete:'deleted',add:'added',import:'imported','create team':'created team','move into team':'moved data into team'};
   const desc=a=>{const [k,id]=(a.path||'').split('/'),f=a.fields||{};const label=f.num||a.label||f.name||f.email||(k==='allow'?id:'')||id||'';
-    if(['create team','move into team'].includes(a.op))return `${verb[a.op]} ${esc(f.name||tname(a.team))}`;
+    if(['create team','move into team','rename team'].includes(a.op))return `${verb[a.op]} ${esc(f.name||tname(a.team))}`;
     if(a.op==='update'&&k==='members'&&Object.keys(f).join()==='userId')return `${f.userId?'linked their login to':'unlinked the login of'} ${esc(label)}`;
     const det=a.op==='update'?Object.entries(f).map(([x,v])=>`${x}: ${v}`).join(', '):(k==='comments'&&f.text?`“${f.text}”`:'');
     return `${verb[a.op]||a.op} ${a.op==='import'?a.path:(kinds[k]||k)} ${esc(label)}${det?` <small class="sub">(${esc(det)})</small>`:''}`};
   const acts=(S.activity||[]).filter(a=>!S.actTeam||a.team===S.actTeam);
   return `<h1>Admin</h1><p class="sub">Only you see this tab. You're viewing <b>${esc(S.teamName||(S.team?S.team:'the original tracker'))}</b>.</p>
   ${S.legacy&&!S.team?`<div class="card"><h2>Move the current tracker into a team</h2><p class="sub">Your existing tracker data still sits outside any team. Copy it into its own team space before inviting other teams. Nothing is deleted; the old copy stays as a backup only you can read.</p><form class="acts" id="fMigrate" style="margin-top:12px"><input name="name" value="Walter C. Lamp" required aria-label="Team name"><button class="btn pri">Move into team</button></form></div>`:''}
-  <div class="card"><h2>Teams</h2>${teams.length?`<div class="tlist">${teams.map(t=>`<div class="titem"><div><b>${esc(t.name||t.id)}</b><br><small class="sub">${t.pmEmail?'PM '+esc(t.pmEmail):'Moved from the original tracker'}</small></div>${t.id===S.team?'<span class="pill p-ok" style="width:auto;display:inline-block;padding:4px 10px">Viewing</span>':`<button class="btn sm" data-openteam="${esc(t.id)}">Open</button>`}</div>`).join('')}</div>`:'<p class="empty" style="padding:8px 0">No teams yet.</p>'}
+  <div class="card"><h2>Teams</h2>${teams.length?`<div class="tlist">${teams.map(t=>`<div class="titem"><div><b>${esc(t.name||t.id)}</b><br><small class="sub">Shows as “${esc(trackerTitle(t))}” · ${t.pmEmail?'PM '+esc(t.pmEmail):'Moved from the original tracker'}</small></div><div class="acts"><button class="btn sm ghost" data-renteam="${esc(t.id)}">Rename</button>${t.id===S.team?'<span class="pill p-ok" style="width:auto;display:inline-block;padding:4px 10px">Viewing</span>':`<button class="btn sm" data-openteam="${esc(t.id)}">Open</button>`}</div></div>`).join('')}</div>`:'<p class="empty" style="padding:8px 0">No teams yet.</p>'}
   <h3 style="margin:20px 0 8px;font-size:15px">Add a team</h3><p class="sub" style="font-size:14px">The PM can sign in with this email right away, then add their teammates in Manage sprint → Team.</p>
-  <form class="form" id="fTeam" style="margin-top:12px"><label>Team name<input name="name" required></label><label>PM's name<input name="pmName" required></label><label>PM's sign-in email<input type="email" name="pmEmail" required></label><div class="acts wide"><button class="btn pri">Create team</button></div></form></div>
+  <form class="form" id="fTeam" style="margin-top:12px"><label>Team name<input name="name" required></label><label>Tracker title <small class="sub" style="font-weight:400">(optional)</small><input name="title" placeholder="e.g. Slice-n-Dice Sprint Tracker"></label><label>PM's name<input name="pmName" required></label><label>PM's sign-in email<input type="email" name="pmEmail" required></label><div class="acts wide"><button class="btn pri">Create team</button></div></form></div>
   <div class="card"><h2>Activity</h2><div class="acts" style="margin-bottom:12px"><select id="actTeam" aria-label="Filter activity by team"><option value="">All teams</option>${teams.map(t=>`<option value="${esc(t.id)}" ${S.actTeam===t.id?'selected':''}>${esc(t.name||t.id)}</option>`).join('')}</select><small class="sub">Latest 300 changes, live.</small></div>
   <div class="alist">${acts.map(a=>`<div class="aitem"><small class="sub atime">${esc(when(a.at))}</small><div><b>${esc(a.by||'?')}</b> ${desc(a)}<br><small class="sub">${esc(a.team==='legacy'?'Original tracker':tname(a.team))}</small></div></div>`).join('')||'<p class="empty" style="padding:8px 0">No activity yet.</p>'}</div></div>`}
 function vImport(){return `<h1>Set up the tracker</h1><p class="sub">Open the Claude version of the tracker, go to Manage sprint, click "Copy all tracker data", then paste it here.</p><div class="card"><textarea id="importBox" placeholder="Paste the copied tracker data here" style="min-height:200px"></textarea><div class="acts" style="margin-top:12px"><button class="btn pri" id="doImport">Import</button></div></div>`}
@@ -639,6 +645,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
   else if(d.edit){editModal(d.edit)}
   else if(d.cmt){cmtModal(d.cmt)}
   else if(d.openteam){S.admin.open(d.openteam)}
+  else if(d.renteam){renameModal(d.renteam)}
   else if(d.viewas){S.me=d.viewas;try{localStorage.setItem(vaKey(),S.me)}catch(x){}render()}
   else if(d.delcmt){if(b.dataset.sure){await db.doc('comments/'+d.delcmt).delete();toast('Comment deleted.')}else{b.dataset.sure=1;b.textContent='Click again to delete'}}
   else if(b.id==='delTaskM'){if(b.dataset.sure){await db.doc('tasks/'+b.dataset.id).delete();$('#modal').innerHTML='';toast('Task deleted.')}else{b.dataset.sure=1;b.textContent='Click again to delete'}}
@@ -648,7 +655,8 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
   else if(b.id==='readAll'){for(const n of S.notes.filter(n=>n.to===S.me&&!n.read))await db.doc('notifications/'+n.id).update({read:true})}});
 document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,v=Object.fromEntries(new FormData(f));document.activeElement?.blur();
   try{
-  if(f.id==='fTeam'){const id=await S.admin.createTeam(v);S.adminTeams=await S.admin.teams();toast(`Team created. ${esc(v.pmEmail)} can sign in now.`);f.reset()}
+  if(f.id==='fRen'){const id=f.dataset.id,nm=v.name.trim(),ti=v.title.trim();await S.admin.rename(id,{name:nm,title:ti});S.adminTeams=await S.admin.teams();if(id===S.team){S.teamName=nm;S.teamTitle=ti}$('#modal').innerHTML='';renderNav();toast('Team renamed.')}
+  else if(f.id==='fTeam'){const id=await S.admin.createTeam(v);S.adminTeams=await S.admin.teams();toast(`Team created. ${esc(v.pmEmail)} can sign in now.`);f.reset()}
   else if(f.id==='fMigrate'){const n=await S.admin.migrate(v.name.trim());toast(`Moved ${n} records. Reloading…`);setTimeout(()=>location.reload(),1200)}
   else if(f.id==='fCmt'){const txt=(v.text||'').trim();if(!txt)return;f.text.value='';await addComment(f.dataset.id,txt);toast('Comment posted.')}
   else if(f.id==='fEditT'){const id=f.dataset.id,u={};
@@ -669,6 +677,7 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
     await db.doc('config/sprint').update({current:id,name:v.name,start:v.start,end:v.end,goals:[],history:[...(S.cfg.history||[]),{id:old,name:S.cfg.name,start:S.cfg.start,end:S.cfg.end,goals:S.cfg.goals||[]}]});toast(`${esc(v.name)} started.`)}
   }catch(x){toast(x?.message&&/already exists/.test(x.message)?esc(x.message):'Could not save that change. Check your connection, or ask the admin if you should have access.')}
   render()});
+const trackerTitle=(t)=>{t=t||{title:S.teamTitle,name:S.teamName};return (t.title||'').trim()||(t.migrated?'Walter Sprint Tracker':'')||(t.name?t.name.trim()+' Sprint Tracker':'Walter Sprint Tracker')};
 const visiting=()=>S.isSuper&&S.team&&S.team!==S.homeTeam;
 const vaKey=()=>'viewAs'+(S.team?':'+S.team:'');
 function pickMe(){
@@ -678,7 +687,7 @@ function pickMe(){
   if(!S.me&&visiting()&&S.cfg?.pm&&S.members[S.cfg.pm])S.me=S.cfg.pm;
 }
 (async()=>{
-  const B=await window.__backend;db=B.db;user=B.user;S.signOut=B.signOut;S.email=B.email;S.team=B.team||null;S.homeTeam=B.homeTeam||null;S.teamName=B.teamName||'';S.isSuper=!!B.isSuper;S.admin=B.admin||null;
+  const B=await window.__backend;db=B.db;user=B.user;S.signOut=B.signOut;S.email=B.email;S.team=B.team||null;S.homeTeam=B.homeTeam||null;S.teamName=B.teamName||'';S.teamTitle=B.teamTitle||'';S.isSuper=!!B.isSuper;S.admin=B.admin||null;
   if(S.isSuper&&S.admin){S.admin.teams().then(t=>{S.adminTeams=t;softRender()}).catch(()=>{});S.admin.legacy().then(l=>{S.legacy=l;softRender()});S.admin.activity(a=>{S.activity=a;if(tab()==='admin')softRender()},()=>{})}
   S.owner=await user.isOwner();S.uid=await user.id();
   try{await db.doc('config/sprint').get()}catch(e){if(S.isSuper){location.hash='admin';renderNav();render();return}$('#main').innerHTML=`<h1>You're not on the team list yet</h1><p class="sub">You're signed in as <b>${esc(S.email)}</b>. Ask the project manager to add this email in Manage sprint → Team, then reload.</p><div class="acts" style="margin-top:16px"><button class="btn" id="signOut">Sign in with a different account</button></div>`;return}
