@@ -113,6 +113,7 @@ body:has(.modal){overflow:hidden}body:has(.modal) .toast{bottom:auto;top:max(16p
 .modal form>.acts:last-child{position:sticky;bottom:-24px;margin:0 -24px -24px;padding:12px 24px 24px;background:light-dark(rgba(255,255,255,.92),rgba(31,34,43,.94));border-top:1px solid var(--gline);z-index:1}
 .modal>div{background:var(--panel);border-radius:16px;padding:24px;width:min(460px,100%);display:grid;gap:14px;box-shadow:0 20px 50px #0004}
 .modal h2{margin:0}
+.banner.adm{background:light-dark(#fff4e0,#3a2a10);color:var(--ink);border:1px solid light-dark(#f0c27a,#7a5520)}.banner.adm .btn{background:var(--panel);color:var(--ink);border:1px solid var(--ln)}.banner .acts{flex-wrap:wrap}
 .tname{display:block;font-size:12px;font-weight:500;color:var(--sl)}.logo span{min-width:0}
 .tlist,.alist{display:grid}.titem{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--gline)}
 .aitem{display:grid;grid-template-columns:120px 1fr;gap:12px;padding:8px 0;border-bottom:1px solid var(--gline);font-size:14px}.alist{max-height:60vh;overflow:auto}
@@ -257,7 +258,7 @@ if(!window.__mockBackend){
   let me=null,sup=false;try{me=(await F.getDoc(raw('allow/'+email))).data()||null}catch(e){}try{sup=(await F.getDoc(raw('supers/'+email))).exists()}catch(e){}
   let pick=null;try{pick=localStorage.getItem('adminTeam')}catch(e){}
   TEAM=sup&&pick?pick:(me?.team||null);let teamName='';if(TEAM){try{teamName=(await F.getDoc(raw('teams/'+TEAM))).data()?.name||''}catch(e){}}
-  window.__setBackend({db,email,team:TEAM,teamName,isSuper:sup,admin:sup?admin:null,signOut:()=>{try{localStorage.removeItem('adminTeam')}catch(e){}return A.signOut(auth)},user:{id:async()=>u.uid,isOwner:async()=>sup||!!me?.admin}});
+  window.__setBackend({db,email,team:TEAM,homeTeam:me?.team||null,teamName,isSuper:sup,admin:sup?admin:null,signOut:()=>{try{localStorage.removeItem('adminTeam')}catch(e){}return A.signOut(auth)},user:{id:async()=>u.uid,isOwner:async()=>sup||!!me?.admin}});
  });
  }
 }
@@ -334,6 +335,7 @@ function vMine(){
   ${rest.length?group(ds.length?'Coming up':'My open tasks',rest,GC[0]):(!ds.length?'<div class="board"><p class="empty">Nothing open. Enjoy it.</p></div>':'')}
   ${done.length?group(`Done (${done.length})`,done,GC[5],false):''}`}
 function vClaim(){
+  if(visiting())return `<h1>Viewing ${esc(S.teamName||S.team)}</h1><p class="sub">Pick whose view to see. You won't be linked to their account.</p><div class="claim">${Object.keys(S.members).map(k=>`<button data-viewas="${esc(k)}">${av(k,'lg')}${esc(name(k))}${k===pm()?' (PM)':''}</button>`).join('')||'<p class="empty">This team has no members yet.</p>'}</div>`;
   const free=Object.entries(S.members).filter(([,m])=>!m.userId);
   if(!S.uid)return `<h1>Who's using the tracker?</h1><p class="sub">Pick your name from "View as" in the sidebar.</p>`;
   return `<h1>Welcome! Which one are you?</h1><p class="sub">Pick your name once and the tracker will open on your tasks from now on.</p><div class="claim">${free.map(([k,m])=>`<button data-claim="${esc(k)}">${av(k,'lg')}${esc(m.name)}</button>`).join('')||'<p class="empty">Every name is already linked. Ask the PM to unlink yours in Manage sprint.</p>'}</div>`}
@@ -389,6 +391,9 @@ function vManage(){
   <form class="acts" id="fPM" style="margin-top:12px"><select name="pm" aria-label="New project manager">${mk.map(k=>`<option value="${esc(k)}" ${k===c.pm?'selected':''}>${esc(name(k))}${k===c.pm?' (current PM)':''}</option>`).join('')}</select><button class="btn warn">Start the next sprint with this PM</button></form></div>`}
 
 function banner(){
+  const adm=visiting()&&tab()!=='admin'?`<div class="banner adm"><div><b>Admin view: ${esc(S.teamName||S.team)}</b><br>Seeing it as ${S.me?esc(name(S.me))+(S.me===pm()?' (PM)':''):'nobody yet'}. Switch people with "View as" in the sidebar. Anything you change here is real and is logged under your email.</div><div class="acts"><button class="btn" data-tab="admin">All teams</button>${S.homeTeam?'<button class="btn" data-openteam="'+esc(S.homeTeam)+'">Back to my team</button>':''}</div></div>`:'';
+  return adm+banner0()}
+function banner0(){
   if(!S.cfg?.awaitingPlan||!canUpload()||tab()==='upload')return '';
   return `<div class="banner"><div><b>${esc(S.cfg.name)} needs its plan.</b><br>Upload the new Sprint Plan and Quarter Goals to load the goals and tasks.</div><button class="btn" data-tab="upload">Upload documents</button></div>`}
 function docTable(rows,cols,head){return `<table>${head?`<tr><td class="gh" colspan="${cols.length}">${esc(head)}</td></tr>`:''}<tr>${cols.map(c=>`<th style="width:${c[1]}">${esc(c[0])}</th>`).join('')}</tr>${rows}</table>`}
@@ -611,7 +616,7 @@ document.addEventListener('change',e=>{const el=e.target;
   else if(el.dataset.tick)setStatus(el.dataset.tick,el.checked?'done':'todo');
   else if(el.dataset.status){el.className='pill s-'+el.value;setStatus(el.dataset.status,el.value)}
   else if(el.dataset.file&&el.files[0])takeFile(el.dataset.file,el.files[0]);
-  else if(el.id==='viewAs'){S.me=el.value||null;try{localStorage.setItem('viewAs',S.me||'')}catch(x){}render()}});
+  else if(el.id==='viewAs'){S.me=el.value||null;try{localStorage.setItem(vaKey(),S.me||'')}catch(x){}render()}});
 document.addEventListener('input',e=>{if(e.target.id==='q'){S.q=e.target.value;render()}else if(e.target.form?.id==='fLoad')S.up[e.target.name]=e.target.value});
 for(const ev of ['dragover','dragleave','drop'])document.addEventListener(ev,e=>{const z=e.target.closest?.('[data-drop]');if(!z)return;e.preventDefault();z.classList.toggle('over',ev==='dragover');if(ev==='drop'&&e.dataTransfer.files[0])takeFile(z.dataset.drop,e.dataTransfer.files[0])});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#modal').innerHTML){$('#modal').innerHTML='';finModal.ret?.focus?.()}});
@@ -634,6 +639,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
   else if(d.edit){editModal(d.edit)}
   else if(d.cmt){cmtModal(d.cmt)}
   else if(d.openteam){S.admin.open(d.openteam)}
+  else if(d.viewas){S.me=d.viewas;try{localStorage.setItem(vaKey(),S.me)}catch(x){}render()}
   else if(d.delcmt){if(b.dataset.sure){await db.doc('comments/'+d.delcmt).delete();toast('Comment deleted.')}else{b.dataset.sure=1;b.textContent='Click again to delete'}}
   else if(b.id==='delTaskM'){if(b.dataset.sure){await db.doc('tasks/'+b.dataset.id).delete();$('#modal').innerHTML='';toast('Task deleted.')}else{b.dataset.sure=1;b.textContent='Click again to delete'}}
   else if(d.unlink){await db.doc('members/'+d.unlink).update({userId:null});toast('Login unlinked. They can pick their name again.')}
@@ -663,13 +669,16 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
     await db.doc('config/sprint').update({current:id,name:v.name,start:v.start,end:v.end,goals:[],history:[...(S.cfg.history||[]),{id:old,name:S.cfg.name,start:S.cfg.start,end:S.cfg.end,goals:S.cfg.goals||[]}]});toast(`${esc(v.name)} started.`)}
   }catch(x){toast(x?.message&&/already exists/.test(x.message)?esc(x.message):'Could not save that change. Check your connection, or ask the admin if you should have access.')}
   render()});
+const visiting=()=>S.isSuper&&S.team&&S.team!==S.homeTeam;
+const vaKey=()=>'viewAs'+(S.team?':'+S.team:'');
 function pickMe(){
   const linked=Object.entries(S.members).find(([,m])=>m.userId&&m.userId===S.uid);
-  if(linked&&!(S.owner&&S.me))S.me=linked[0];
-  if(!S.me&&(!S.uid||S.owner)){try{const v=localStorage.getItem('viewAs');if(v&&S.members[v])S.me=v}catch(x){}}
+  if(linked&&!(S.owner&&S.me)&&!visiting())S.me=linked[0];
+  if(!S.me&&(!S.uid||S.owner)){try{const v=localStorage.getItem(vaKey());if(v&&S.members[v])S.me=v}catch(x){}}
+  if(!S.me&&visiting()&&S.cfg?.pm&&S.members[S.cfg.pm])S.me=S.cfg.pm;
 }
 (async()=>{
-  const B=await window.__backend;db=B.db;user=B.user;S.signOut=B.signOut;S.email=B.email;S.team=B.team||null;S.teamName=B.teamName||'';S.isSuper=!!B.isSuper;S.admin=B.admin||null;
+  const B=await window.__backend;db=B.db;user=B.user;S.signOut=B.signOut;S.email=B.email;S.team=B.team||null;S.homeTeam=B.homeTeam||null;S.teamName=B.teamName||'';S.isSuper=!!B.isSuper;S.admin=B.admin||null;
   if(S.isSuper&&S.admin){S.admin.teams().then(t=>{S.adminTeams=t;softRender()}).catch(()=>{});S.admin.legacy().then(l=>{S.legacy=l;softRender()});S.admin.activity(a=>{S.activity=a;if(tab()==='admin')softRender()},()=>{})}
   S.owner=await user.isOwner();S.uid=await user.id();
   try{await db.doc('config/sprint').get()}catch(e){if(S.isSuper){location.hash='admin';renderNav();render();return}$('#main').innerHTML=`<h1>You're not on the team list yet</h1><p class="sub">You're signed in as <b>${esc(S.email)}</b>. Ask the project manager to add this email in Manage sprint → Team, then reload.</p><div class="acts" style="margin-top:16px"><button class="btn" id="signOut">Sign in with a different account</button></div>`;return}
