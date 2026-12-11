@@ -113,6 +113,10 @@ body:has(.modal){overflow:hidden}body:has(.modal) .toast{bottom:auto;top:max(16p
 .modal form>.acts:last-child{position:sticky;bottom:-24px;margin:0 -24px -24px;padding:12px 24px 24px;background:light-dark(rgba(255,255,255,.92),rgba(31,34,43,.94));border-top:1px solid var(--gline);z-index:1}
 .modal>div{background:var(--panel);border-radius:16px;padding:24px;width:min(460px,100%);display:grid;gap:14px;box-shadow:0 20px 50px #0004}
 .modal h2{margin:0}
+.tname{display:block;font-size:12px;font-weight:500;color:var(--sl)}.logo span{min-width:0}
+.tlist,.alist{display:grid}.titem{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--gline)}
+.aitem{display:grid;grid-template-columns:120px 1fr;gap:12px;padding:8px 0;border-bottom:1px solid var(--gline);font-size:14px}.alist{max-height:60vh;overflow:auto}
+@media(max-width:560px){.aitem{grid-template-columns:1fr;gap:2px}.tname{display:none}}
 .cnote{margin-top:6px;font-size:13px;color:var(--sl);border-left:3px solid var(--gline);padding-left:8px;max-width:60ch}.cnote b{color:var(--ink);font-weight:600}
 .clist{display:grid;gap:10px}.citem{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--gline)}.citem .body{flex:1;min-width:0}.ctext{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:2px}
 .sprints{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:18px}
@@ -179,7 +183,7 @@ input,select:not(.pill),textarea{padding:8px 10px;min-height:40px}.me select{fon
 }
 @media(prefers-reduced-motion:no-preference){.toast{animation:up .2s ease-out}@keyframes up{from{opacity:0;transform:translate(-50%,10px)}}.trow{transition:background .1s}}
 </style></head><body>
-<div class="app"><aside><div class="logo"><i>W</i>Walter Sprint Tracker</div><div class="nav" id="tabs"></div><div class="me" id="who"></div></aside>
+<div class="app"><aside><div class="logo"><i>W</i><span>Walter Sprint Tracker<small id="teamName" class="tname"></small></span></div><div class="nav" id="tabs"></div><div class="me" id="who"></div></aside>
 <main id="main"><p class="empty" id="loading">Loading…</p></main></div>
 <div id="modal"></div>
 <script type="module">
@@ -194,10 +198,41 @@ if(!window.__mockBackend){
  const fs=F.initializeFirestore(app,{ignoreUndefinedProperties:true,localCache:F.persistentLocalCache({tabManager:F.persistentMultipleTabManager()})});
  const wrapDoc=s=>({id:s.id,exists:s.exists(),data:()=>s.data(),metadata:s.metadata});
  const wrapQ=q=>({docs:q.docs.map(wrapDoc),size:q.size,empty:q.empty,metadata:q.metadata});
- const dref=r=>({id:r.id,path:r.path,get:async()=>wrapDoc(await F.getDoc(r)),set:d=>F.setDoc(r,d),update:d=>F.updateDoc(r,d),delete:()=>F.deleteDoc(r),onSnapshot:(n,e)=>F.onSnapshot(r,{includeMetadataChanges:false},s=>n(wrapDoc(s)),e),collection:p=>cref(F.collection(r,p))});
- const cref=c=>({path:c.path,doc:id=>dref(id?F.doc(c,id):F.doc(c)),add:async d=>dref(await F.addDoc(c,d)),get:async()=>wrapQ(await F.getDocs(c)),onSnapshot:(n,e)=>F.onSnapshot(c,q=>n(wrapQ(q)),e)});
- const db={doc:p=>dref(F.doc(fs,p)),collection:p=>cref(F.collection(fs,p)),
-  batchSet:async ops=>{for(let i=0;i<ops.length;i+=400){const b=F.writeBatch(fs);for(const [p,d] of ops.slice(i,i+400))b.set(F.doc(fs,p),d);await b.commit()}}};
+ // Team spaces: app paths like "tasks/x" live under teams/<team>/ once a team is set. Global paths stay at the root.
+ let TEAM=null,EMAIL='';const GLOBAL=/^(allow|teams|activity|supers)(\/|$)/;
+ const P=p=>(!TEAM||GLOBAL.test(p))?p:`teams/${TEAM}/${p}`;
+ const brief=d=>{const o={};for(const [k,v] of Object.entries(d||{})){if(typeof v==='string')o[k]=v.length>120?v.slice(0,120)+'…':v;else if(typeof v==='number'||typeof v==='boolean'||v===null)o[k]=v;else o[k]=Array.isArray(v)?`[${v.length} items]`:'{…}'}return o};
+ const log=(op,path,d)=>{if(/^activity\//.test(path))return;let label='';try{label=String(window.__label?.(path)||'').slice(0,120)}catch(e){}F.addDoc(F.collection(fs,'activity'),{team:TEAM||'legacy',by:EMAIL,op,path,label,fields:d?brief(d):null,at:F.serverTimestamp()}).catch(()=>{})};
+ const withTeam=(p,d)=>(/^allow\//.test(p)&&TEAM&&d&&!d.team)?{...d,team:TEAM}:d;
+ const dref=(r,p)=>({id:r.id,path:r.path,get:async()=>wrapDoc(await F.getDoc(r)),
+  set:async d=>{d=withTeam(p,d);await F.setDoc(r,d);log('set',p,d)},update:async d=>{await F.updateDoc(r,d);log('update',p,d)},delete:async()=>{await F.deleteDoc(r);log('delete',p,null)},
+  onSnapshot:(n,e)=>F.onSnapshot(r,{includeMetadataChanges:false},s=>n(wrapDoc(s)),e),collection:c=>cref(F.collection(r,c),p+'/'+c)});
+ const cref=(c,p)=>({path:c.path,doc:id=>{const r=id?F.doc(c,id):F.doc(c);return dref(r,p+'/'+r.id)},add:async d=>{const r=await F.addDoc(c,d);log('add',p+'/'+r.id,d);return dref(r,p+'/'+r.id)},get:async()=>wrapQ(await F.getDocs(c)),onSnapshot:(n,e)=>F.onSnapshot(c,q=>n(wrapQ(q)),e)});
+ const db={doc:p=>dref(F.doc(fs,P(p)),p),collection:p=>cref(F.collection(fs,P(p)),p),
+  batchSet:async ops=>{for(let i=0;i<ops.length;i+=400){const b=F.writeBatch(fs);for(const [p,d] of ops.slice(i,i+400))b.set(F.doc(fs,P(p)),withTeam(p,d));await b.commit()}log('import',`${ops.length} documents`,null)}};
+ const raw=p=>F.doc(fs,p);
+ const admin={
+  teams:async()=>(await F.getDocs(F.collection(fs,'teams'))).docs.map(d=>({id:d.id,...d.data()})),
+  open:id=>{try{localStorage.setItem('adminTeam',id)}catch(e){}location.reload()},
+  createTeam:async({name,pmName,pmEmail})=>{const id=name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)||('team-'+Date.now().toString(36));
+   if((await F.getDoc(raw('teams/'+id))).exists())throw new Error('A team with that name already exists.');
+   const em=pmEmail.trim().toLowerCase(),today=new Date(),end=new Date(Date.now()+13*864e5),iso=d=>d.toISOString().slice(0,10);
+   const b=F.writeBatch(fs);
+   b.set(raw('teams/'+id),{name,pmEmail:em,createdAt:F.serverTimestamp(),createdBy:EMAIL});
+   b.set(raw(`teams/${id}/members/pm`),{name:pmName,email:em,role:'Project manager',userId:null});
+   b.set(raw(`teams/${id}/config/sprint`),{name:'Sprint 1',current:'s1',start:iso(today),end:iso(end),pm:'pm',goals:[],quarterGoals:[],remindDays:2});
+   b.set(raw('allow/'+em),{team:id,member:'pm',admin:true});
+   await b.commit();F.addDoc(F.collection(fs,'activity'),{team:id,by:EMAIL,op:'create team',path:'teams/'+id,fields:{name,pmEmail:em},at:F.serverTimestamp()}).catch(()=>{});return id},
+  activity:(n,e)=>F.onSnapshot(F.query(F.collection(fs,'activity'),F.orderBy('at','desc'),F.limit(300)),q=>n(q.docs.map(d=>({id:d.id,...d.data(),at:d.data().at?.toDate?.()||null}))),e),
+  legacy:async()=>{try{return (await F.getDoc(raw('config/sprint'))).exists()}catch(e){return false}},
+  migrate:async(name)=>{const id=name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)||'team-1';
+   const ops=[[`teams/${id}`,{name,createdAt:F.serverTimestamp(),createdBy:EMAIL,migrated:true}]];
+   const cfg=await F.getDoc(raw('config/sprint'));if(cfg.exists())ops.push([`teams/${id}/config/sprint`,cfg.data()]);
+   for(const c of ['members','tasks','sprints','notifications','comments'])for(const d of (await F.getDocs(F.collection(fs,c))).docs)ops.push([`teams/${id}/${c}/${d.id}`,d.data()]);
+   for(const d of (await F.getDocs(F.collection(fs,'allow'))).docs)if(!d.data().team)ops.push([`allow/${d.id}`,{...d.data(),team:id}]);
+   for(let i=0;i<ops.length;i+=400){const b=F.writeBatch(fs);for(const [p,d] of ops.slice(i,i+400))b.set(raw(p),d);await b.commit()}
+   F.addDoc(F.collection(fs,'activity'),{team:id,by:EMAIL,op:'move into team',path:'teams/'+id,fields:{documents:ops.length},at:F.serverTimestamp()}).catch(()=>{});
+   try{localStorage.setItem('adminTeam',id)}catch(e){}return ops.length}};
  A.onAuthStateChanged(auth,async u=>{
   const box=inner=>'<div style="max-width:400px;margin:10vh auto 0;text-align:center"><h1>Walter Sprint Tracker</h1>'+inner+'<p class="sub" id="authMsg" role="status" aria-live="polite" style="margin-top:16px;min-height:1.5em"></p></div>';
   const msg=(t,bad)=>{const m=document.getElementById('authMsg');if(m){m.textContent=t;m.style.color=bad?'light-dark(#c4283c,#ff9aa5)':''}};
@@ -218,8 +253,11 @@ if(!window.__mockBackend){
    document.getElementById('vResend').onclick=async()=>{try{await A.sendEmailVerification(u);msg('Sent. It can take a minute.')}catch(e){msg(errText(e),true)}};
    document.getElementById('vOut').onclick=()=>A.signOut(auth);
    return}
-  const email=(u.email||'').toLowerCase();
-  window.__setBackend({db,email,signOut:()=>A.signOut(auth),user:{id:async()=>u.uid,isOwner:async()=>{try{return !!(await F.getDoc(F.doc(fs,'allow/'+email))).data()?.admin}catch(e){return false}}}});
+  const email=(u.email||'').toLowerCase();EMAIL=email;
+  let me=null,sup=false;try{me=(await F.getDoc(raw('allow/'+email))).data()||null}catch(e){}try{sup=(await F.getDoc(raw('supers/'+email))).exists()}catch(e){}
+  let pick=null;try{pick=localStorage.getItem('adminTeam')}catch(e){}
+  TEAM=sup&&pick?pick:(me?.team||null);let teamName='';if(TEAM){try{teamName=(await F.getDoc(raw('teams/'+TEAM))).data()?.name||''}catch(e){}}
+  window.__setBackend({db,email,team:TEAM,teamName,isSuper:sup,admin:sup?admin:null,signOut:()=>{try{localStorage.removeItem('adminTeam')}catch(e){}return A.signOut(auth)},user:{id:async()=>u.uid,isOwner:async()=>sup||!!me?.admin}});
  });
  }
 }
@@ -235,7 +273,7 @@ const GCP=[['#2f5ce6','#8fb0ff'],['#7a3cc4','#c9a8ff'],['#007a7a','#5fd4d4'],['#
 const GC=GCP.map(([l,d])=>`light-dark(${l},${d})`);
 const AVC=['#3366ff','#e2445c','#00a6a6','#ff8a3d','#9d50dd','#00b86b','#ec407a','#5c6bc0'];
 const ST={todo:'Not started',working:'Working on it',stuck:'Stuck',done:'Done'};
-const ICON={mine:'<path d="M3 12l9-8 9 8M5 10v10h14V10"/>',all:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/>',inbox:'<path d="M4 4h16v12H15l-3 3-3-3H4z"/>',plan:'<path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h8M9 17h8"/>',past:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',manage:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>'};
+const ICON={mine:'<path d="M3 12l9-8 9 8M5 10v10h14V10"/>',all:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/>',inbox:'<path d="M4 4h16v12H15l-3 3-3-3H4z"/>',plan:'<path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h8M9 17h8"/>',past:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',admin:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',manage:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>'};
 const svg=k=>`<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
 const tab=()=>(location.hash.slice(1)||'mine');
 const localDay=(d=new Date())=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -277,11 +315,12 @@ function prog(rows){const n=rows.length||1,c={done:0,working:0,stuck:0,todo:0};r
 function group(title,rows,gc,open=true){return `<details class="board" style="--gc:${gc}" ${open?'open':''}><summary class="ghead"><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M9 6l6 6-6 6"/></svg><span class="t" title="${esc(title)}">${esc(title)}</span><span class="n">${rows.length} task${rows.length===1?'':'s'}</span></summary>${thead}${rows.map(t=>row(t,gc)).join('')}${prog(rows)}</details>`}
 function renderNav(){
   const unread=S.notes.filter(n=>n.to===S.me&&!n.read).length;
-  const T=[['mine','My work','Home'],['all','Team board','Board'],['plan','Sprint plan','Plan'],['past','Past sprints','Past'],['inbox','Inbox','Inbox']];if(canManage())T.push(['manage','Manage sprint','Manage']);
+  const T=[['mine','My work','Home'],['all','Team board','Board'],['plan','Sprint plan','Plan'],['past','Past sprints','Past'],['inbox','Inbox','Inbox']];if(canManage())T.push(['manage','Manage sprint','Manage']);if(S.isSuper)T.push(['admin','Admin','Admin']);
   const cur=tab();
   $('#tabs').innerHTML=T.map(([k,l,sh])=>`<button data-tab="${k}" aria-label="${l}" aria-current="${cur===k}">${svg(k)}<span class="l">${l}</span><span class="s" aria-hidden="true">${sh}</span>${k==='inbox'&&unread?`<span class="badge">${unread}</span>`:''}</button>`).join('');
   const viewAs=S.owner||!S.uid?`<select id="viewAs" aria-label="View as"><option value="">View as…</option>${Object.keys(S.members).map(k=>`<option value="${esc(k)}" ${k===S.me?'selected':''}>${esc(name(k))}</option>`).join('')}</select>`:'';
-  $('#who').innerHTML=`<button class="btn sm" id="signOut" style="justify-self:start">Sign out</button>`+(S.me?`<div class="row">${av(S.me,'lg')}<div><b>${esc(name(S.me))}</b><div>${S.me===pm()?'Project manager':esc(S.members[S.me]?.role||'Team member')}</div></div></div>`:'<span class="hint">Not linked yet</span>')+viewAs;
+  const tn=$('#teamName');if(tn)tn.textContent=S.teamName||'';
+  $('#who').innerHTML=`<button class="btn sm" id="signOut" style="justify-self:start">Sign out</button><small class="hint">Changes are logged for the site admin.</small>`+(S.me?`<div class="row">${av(S.me,'lg')}<div><b>${esc(name(S.me))}</b><div>${S.me===pm()?'Project manager':esc(S.members[S.me]?.role||'Team member')}</div></div></div>`:'<span class="hint">Not linked yet</span>')+viewAs;
 }
 function vMine(){
   if(!S.me)return vClaim();
@@ -480,8 +519,12 @@ function finModal(id){
   const t=S.tasks[id];if(!t)return;finModal.ret=document.activeElement;
   $('#modal').innerHTML=`<div class="modal" role="dialog" aria-modal="true" aria-labelledby="mh"><div><h2 id="mh">${t.justDone?'Nice work!':'Completion details'}</h2><p class="sub">${esc(t.num)} ${esc(t.text)}</p>
   <form class="form" id="fFin" data-id="${esc(id)}"><label>Actual completion date<input type="date" name="date" value="${esc(t.actualDate||localDay())}" required></label><label>Hours it took<input type="number" name="hours" min="0" step="0.25" value="${esc(t.actualHours??t.hours??'')}" required></label>
+  <label class="wide"><span>Comment <small class="sub" style="font-weight:400">(optional)</small></span><textarea name="cmt" style="min-height:70px" placeholder="Anything the team should know, e.g. a change from the plan"></textarea></label>
   <p class="sub wide">Planned: ${esc(t.hours)} h</p><div class="acts wide"><button class="btn pri">Save</button><button type="button" class="btn" id="closeModal">${t.justDone?'Skip for now':'Cancel'}</button></div></form></div></div>`;
   setTimeout(()=>$('#fFin input[name=hours]')?.focus(),30)}
+async function addComment(id,txt){const t=S.tasks[id];if(!t||!txt)return;
+  await db.collection('comments').add({taskId:id,by:S.me||t.owner,text:txt,at:new Date().toISOString()});
+  for(const to of new Set([t.owner,pm()]))if(to&&to!==S.me&&S.members[to])try{await db.collection('notifications').add({kind:'comment',to,by:S.me||t.owner,taskId:id,num:t.num,text:txt,at:new Date().toISOString(),read:false})}catch(e){}}
 function cmtsOf(id){return (S.comments[id]||[])}
 function cmtBtn(t){const n=cmtsOf(t.id).length;return ` <button class="btn ghost sm" data-cmt="${esc(t.id)}" aria-label="${n?n+' comment'+(n>1?'s':'')+' on ':'Comment on '}${esc(t.num)}">${n?`Comments (${n})`:'Comment'}</button>`}
 function cmtPreview(t){const c=cmtsOf(t.id);if(!c.length)return '';const l=c[c.length-1];return `<div class="cnote"><b>${esc(first(l.by))}:</b> ${esc(l.text.length>140?l.text.slice(0,140)+'…':l.text)}</div>`}
@@ -501,11 +544,30 @@ function editModal(id){
   <label>Owner<select name="owner">${mk.map(k=>opt(k,t.owner)).join('')}</select></label><label>Planned hours<input type="number" step="0.5" min="0" name="hours" value="${esc(t.hours??1)}"></label>
   <label>Due<input type="date" name="due" value="${esc(t.due||'')}" required></label><label>Needs a document in Teams<select name="needsDoc"><option value="0">No</option><option value="1" ${t.needsDoc?'selected':''}>Yes</option></select></label>
   <label class="wide">Task<textarea name="text" style="min-height:80px" required>${esc(t.text||'')}</textarea></label>`:'';
-  const done=fin?`${pmE?'<h3 class="wide" style="margin:8px 0 0;font-size:15px">Completion</h3>':''}<label>Actual completion date<input type="date" name="date" value="${esc(t.actualDate||(t.doneAt||'').slice(0,10)||localDay())}" required></label><label>Hours it took<input type="number" name="ahours" min="0" step="0.25" value="${esc(t.actualHours??'')}" placeholder="Planned ${esc(t.hours)} h"></label>`:'';
+  const done=fin?`${pmE?'<h3 class="wide" style="margin:8px 0 0;font-size:15px">Completion</h3>':''}<label>Actual completion date<input type="date" name="date" value="${esc(t.actualDate||(t.doneAt||'').slice(0,10)||localDay())}" required></label><label>Hours it took<input type="number" name="ahours" min="0" step="0.25" value="${esc(t.actualHours??'')}" placeholder="Planned ${esc(t.hours)} h"></label><label class="wide"><span>Add a comment <small class="sub" style="font-weight:400">(optional)</small></span><textarea name="cmt" style="min-height:70px" placeholder="Anything the team should know, e.g. a change from the plan"></textarea></label>`:'';
   $('#modal').innerHTML=`<div class="modal" role="dialog" aria-modal="true" aria-labelledby="mh"><div><h2 id="mh">Edit ${esc(t.num)}</h2>${pmE?'':`<p class="sub">${esc(t.text)}</p>`}
   <form class="form" id="fEditT" data-id="${esc(id)}" style="margin-top:12px">${task}${done}
   <div class="acts wide"><button class="btn pri">Save</button><button type="button" class="btn" id="closeModal">Cancel</button>${pmE?`<button type="button" class="btn warn" id="delTaskM" data-id="${esc(id)}" style="margin-left:auto">Delete task</button>`:''}</div></form></div></div>`;
   setTimeout(()=>$('#fEditT input,#fEditT textarea')?.focus(),30)}
+window.__label=p=>{const [k,id]=String(p).split('/');return k==='tasks'?(S.tasks[id]?.num||''):k==='members'?(S.members[id]?.name||''):k==='comments'?(S.tasks[S.comments&&Object.values(S.comments).flat().find(c=>c.id===id)?.taskId]?.num||''):''};
+function vAdmin(){
+  const teams=S.adminTeams||[],tname=id=>teams.find(t=>t.id===id)?.name||id;
+  const when=d=>d?d.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'just now';
+  const kinds={tasks:'task',members:'member',config:'sprint settings',sprints:'past sprint',notifications:'notification',comments:'comment',allow:'sign-in list',teams:'team'};
+  const verb={set:'saved',update:'changed',delete:'deleted',add:'added',import:'imported','create team':'created team','move into team':'moved data into team'};
+  const desc=a=>{const [k,id]=(a.path||'').split('/'),f=a.fields||{};const label=f.num||a.label||f.name||f.email||(k==='allow'?id:'')||id||'';
+    if(['create team','move into team'].includes(a.op))return `${verb[a.op]} ${esc(f.name||tname(a.team))}`;
+    if(a.op==='update'&&k==='members'&&Object.keys(f).join()==='userId')return `${f.userId?'linked their login to':'unlinked the login of'} ${esc(label)}`;
+    const det=a.op==='update'?Object.entries(f).map(([x,v])=>`${x}: ${v}`).join(', '):(k==='comments'&&f.text?`“${f.text}”`:'');
+    return `${verb[a.op]||a.op} ${a.op==='import'?a.path:(kinds[k]||k)} ${esc(label)}${det?` <small class="sub">(${esc(det)})</small>`:''}`};
+  const acts=(S.activity||[]).filter(a=>!S.actTeam||a.team===S.actTeam);
+  return `<h1>Admin</h1><p class="sub">Only you see this tab. You're viewing <b>${esc(S.teamName||(S.team?S.team:'the original tracker'))}</b>.</p>
+  ${S.legacy&&!S.team?`<div class="card"><h2>Move the current tracker into a team</h2><p class="sub">Your existing tracker data still sits outside any team. Copy it into its own team space before inviting other teams. Nothing is deleted; the old copy stays as a backup only you can read.</p><form class="acts" id="fMigrate" style="margin-top:12px"><input name="name" value="Walter C. Lamp" required aria-label="Team name"><button class="btn pri">Move into team</button></form></div>`:''}
+  <div class="card"><h2>Teams</h2>${teams.length?`<div class="tlist">${teams.map(t=>`<div class="titem"><div><b>${esc(t.name||t.id)}</b><br><small class="sub">${t.pmEmail?'PM '+esc(t.pmEmail):'Moved from the original tracker'}</small></div>${t.id===S.team?'<span class="pill p-ok" style="width:auto;display:inline-block;padding:4px 10px">Viewing</span>':`<button class="btn sm" data-openteam="${esc(t.id)}">Open</button>`}</div>`).join('')}</div>`:'<p class="empty" style="padding:8px 0">No teams yet.</p>'}
+  <h3 style="margin:20px 0 8px;font-size:15px">Add a team</h3><p class="sub" style="font-size:14px">The PM can sign in with this email right away, then add their teammates in Manage sprint → Team.</p>
+  <form class="form" id="fTeam" style="margin-top:12px"><label>Team name<input name="name" required></label><label>PM's name<input name="pmName" required></label><label>PM's sign-in email<input type="email" name="pmEmail" required></label><div class="acts wide"><button class="btn pri">Create team</button></div></form></div>
+  <div class="card"><h2>Activity</h2><div class="acts" style="margin-bottom:12px"><select id="actTeam" aria-label="Filter activity by team"><option value="">All teams</option>${teams.map(t=>`<option value="${esc(t.id)}" ${S.actTeam===t.id?'selected':''}>${esc(t.name||t.id)}</option>`).join('')}</select><small class="sub">Latest 300 changes, live.</small></div>
+  <div class="alist">${acts.map(a=>`<div class="aitem"><small class="sub atime">${esc(when(a.at))}</small><div><b>${esc(a.by||'?')}</b> ${desc(a)}<br><small class="sub">${esc(a.team==='legacy'?'Original tracker':tname(a.team))}</small></div></div>`).join('')||'<p class="empty" style="padding:8px 0">No activity yet.</p>'}</div></div>`}
 function vImport(){return `<h1>Set up the tracker</h1><p class="sub">Open the Claude version of the tracker, go to Manage sprint, click "Copy all tracker data", then paste it here.</p><div class="card"><textarea id="importBox" placeholder="Paste the copied tracker data here" style="min-height:200px"></textarea><div class="acts" style="margin-top:12px"><button class="btn pri" id="doImport">Import</button></div></div>`}
 async function importData(d){
   if(!d||!d.config||!d.tasks)throw new Error('the text is not valid tracker data');
@@ -518,12 +580,12 @@ async function importData(d){
   await db.batchSet(ops);return ops.length}
 const typing=()=>{const a=document.activeElement;return a&&$('#main').contains(a)&&(a.tagName==='TEXTAREA'||(a.tagName==='INPUT'&&!['checkbox','radio','button','submit'].includes(a.type)&&a.id!=='q'))};
 let lastHTML='';function render(){
-  if(!S.cfg)return;pending=false;
+  if(!S.cfg&&!(S.isSuper&&tab()==='admin'))return;pending=false;
   if(((tab()==='manage'&&!canManage())||(tab()==='upload'&&!canUpload()))&&location.hash)history.replaceState(null,'',' ');
   renderNav();
   const a=document.activeElement,qa=a?.id==='q'?a.selectionStart:null,y=scrollY;
   const open=[...document.querySelectorAll('details.board')].map(d=>d.open);
-  const html=banner()+({mine:vMine,all:vAll,inbox:vInbox,manage:vManage,plan:vPlan,past:vPast,upload:vUpload}[tab()]||vMine)();
+  const html=(tab()==='admin'?'':banner())+(tab()==='admin'&&S.isSuper?vAdmin:({mine:vMine,all:vAll,inbox:vInbox,manage:vManage,plan:vPlan,past:vPast,upload:vUpload}[tab()]||vMine))();
   if(html===lastHTML&&$('#view'))return;lastHTML=html;
   $('#main').innerHTML='<div id="view">'+html+'</div>';
   const ds=document.querySelectorAll('details.board');if(open.length===ds.length)ds.forEach((d,i)=>d.open=open[i]);
@@ -545,7 +607,8 @@ async function setStatus(id,s){
   }else if(on&&!was)toast(`${esc(t.num)} is done.`)
 }
 document.addEventListener('change',e=>{const el=e.target;
-  if(el.dataset.tick)setStatus(el.dataset.tick,el.checked?'done':'todo');
+  if(el.id==='actTeam'){S.actTeam=el.value;render()}
+  else if(el.dataset.tick)setStatus(el.dataset.tick,el.checked?'done':'todo');
   else if(el.dataset.status){el.className='pill s-'+el.value;setStatus(el.dataset.status,el.value)}
   else if(el.dataset.file&&el.files[0])takeFile(el.dataset.file,el.files[0]);
   else if(el.id==='viewAs'){S.me=el.value||null;try{localStorage.setItem('viewAs',S.me||'')}catch(x){}render()}});
@@ -570,6 +633,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
   else if(d.savedoc){const v=$(`[data-doc="${CSS.escape(d.savedoc)}"]`).value.trim();if(v&&!okUrl(v))return toast('Paste a full link that starts with https://');b.blur();await db.doc('tasks/'+d.savedoc).update({docLink:v});toast(v?'Link saved. You can mark it done now.':'Link removed.');render()}
   else if(d.edit){editModal(d.edit)}
   else if(d.cmt){cmtModal(d.cmt)}
+  else if(d.openteam){S.admin.open(d.openteam)}
   else if(d.delcmt){if(b.dataset.sure){await db.doc('comments/'+d.delcmt).delete();toast('Comment deleted.')}else{b.dataset.sure=1;b.textContent='Click again to delete'}}
   else if(b.id==='delTaskM'){if(b.dataset.sure){await db.doc('tasks/'+b.dataset.id).delete();$('#modal').innerHTML='';toast('Task deleted.')}else{b.dataset.sure=1;b.textContent='Click again to delete'}}
   else if(d.unlink){await db.doc('members/'+d.unlink).update({userId:null});toast('Login unlinked. They can pick their name again.')}
@@ -578,15 +642,14 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
   else if(b.id==='readAll'){for(const n of S.notes.filter(n=>n.to===S.me&&!n.read))await db.doc('notifications/'+n.id).update({read:true})}});
 document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,v=Object.fromEntries(new FormData(f));document.activeElement?.blur();
   try{
-  if(f.id==='fCmt'){const id=f.dataset.id,t=S.tasks[id],txt=(v.text||'').trim();if(!txt)return;f.text.value='';
-    await db.collection('comments').add({taskId:id,by:S.me,text:txt,at:new Date().toISOString()});
-    for(const to of new Set([t.owner,pm()]))if(to&&to!==S.me&&S.members[to])try{await db.collection('notifications').add({kind:'comment',to,by:S.me,taskId:id,num:t.num,text:txt,at:new Date().toISOString(),read:false})}catch(e){}
-    toast('Comment posted.')}
+  if(f.id==='fTeam'){const id=await S.admin.createTeam(v);S.adminTeams=await S.admin.teams();toast(`Team created. ${esc(v.pmEmail)} can sign in now.`);f.reset()}
+  else if(f.id==='fMigrate'){const n=await S.admin.migrate(v.name.trim());toast(`Moved ${n} records. Reloading…`);setTimeout(()=>location.reload(),1200)}
+  else if(f.id==='fCmt'){const txt=(v.text||'').trim();if(!txt)return;f.text.value='';await addComment(f.dataset.id,txt);toast('Comment posted.')}
   else if(f.id==='fEditT'){const id=f.dataset.id,u={};
     if('num' in v)Object.assign(u,{num:v.num.trim(),goal:v.goal,owner:v.owner,hours:Number(v.hours),due:v.due,needsDoc:v.needsDoc==='1',text:v.text.trim()});
     if('date' in v)Object.assign(u,{actualDate:v.date,actualHours:v.ahours===''?null:Number(v.ahours)});
-    await db.doc('tasks/'+id).update(u);$('#modal').innerHTML='';finModal.ret?.focus?.();toast('Saved.')}
-  else if(f.id==='fFin'){await db.doc('tasks/'+f.dataset.id).update({actualDate:v.date,actualHours:Number(v.hours)});$('#modal').innerHTML='';toast('Completion details saved.')}
+    await db.doc('tasks/'+id).update(u);if((v.cmt||'').trim())await addComment(id,v.cmt.trim());$('#modal').innerHTML='';finModal.ret?.focus?.();toast('Saved.')}
+  else if(f.id==='fFin'){await db.doc('tasks/'+f.dataset.id).update({actualDate:v.date,actualHours:Number(v.hours)});if((v.cmt||'').trim())await addComment(f.dataset.id,v.cmt.trim());$('#modal').innerHTML='';toast('Completion details saved.')}
   else if(f.id==='fPM'){if(v.pm===pm()&&!f.dataset.same){f.dataset.same=1;return toast('That keeps the same PM. Press the button again to start the next sprint anyway.')}if(!f.dataset.sure){f.dataset.sure=1;f.querySelector('button').textContent='Click again to confirm: end '+S.cfg.name;return}await changePM(v.pm)}
   else if(f.id==='fLoad'){f.querySelector('button').disabled=true;f.querySelector('button').textContent='Loading…';await loadPlan(v)}
   else if(f.id==='fSprint'){const goals=v.goals.split('\n').map(s=>s.trim()).filter(Boolean).map(t=>({id:t.split(/\s/)[0],text:t}));
@@ -598,7 +661,7 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
   else if(f.id==='fNew'){const old=S.cfg.current,id='s'+Date.now().toString(36);
     if(v.carry==='1')for(const t of cur().filter(t=>!t.done))await db.doc('tasks/'+t.id).update({sprint:id,carriedFrom:old});
     await db.doc('config/sprint').update({current:id,name:v.name,start:v.start,end:v.end,goals:[],history:[...(S.cfg.history||[]),{id:old,name:S.cfg.name,start:S.cfg.start,end:S.cfg.end,goals:S.cfg.goals||[]}]});toast(`${esc(v.name)} started.`)}
-  }catch(x){toast('Could not save that change. Only people the tracker is shared with as Editors can save.')}
+  }catch(x){toast(x?.message&&/already exists/.test(x.message)?esc(x.message):'Could not save that change. Check your connection, or ask the admin if you should have access.')}
   render()});
 function pickMe(){
   const linked=Object.entries(S.members).find(([,m])=>m.userId&&m.userId===S.uid);
@@ -606,12 +669,13 @@ function pickMe(){
   if(!S.me&&(!S.uid||S.owner)){try{const v=localStorage.getItem('viewAs');if(v&&S.members[v])S.me=v}catch(x){}}
 }
 (async()=>{
-  const B=await window.__backend;db=B.db;user=B.user;S.signOut=B.signOut;S.email=B.email;
+  const B=await window.__backend;db=B.db;user=B.user;S.signOut=B.signOut;S.email=B.email;S.team=B.team||null;S.teamName=B.teamName||'';S.isSuper=!!B.isSuper;S.admin=B.admin||null;
+  if(S.isSuper&&S.admin){S.admin.teams().then(t=>{S.adminTeams=t;softRender()}).catch(()=>{});S.admin.legacy().then(l=>{S.legacy=l;softRender()});S.admin.activity(a=>{S.activity=a;if(tab()==='admin')softRender()},()=>{})}
   S.owner=await user.isOwner();S.uid=await user.id();
-  try{await db.doc('config/sprint').get()}catch(e){$('#main').innerHTML=`<h1>You're not on the team list yet</h1><p class="sub">You're signed in as <b>${esc(S.email)}</b>. Ask the project manager to add this email in Manage sprint → Team, then reload.</p><div class="acts" style="margin-top:16px"><button class="btn" id="signOut">Sign in with a different account</button></div>`;return}
+  try{await db.doc('config/sprint').get()}catch(e){if(S.isSuper){location.hash='admin';renderNav();render();return}$('#main').innerHTML=`<h1>You're not on the team list yet</h1><p class="sub">You're signed in as <b>${esc(S.email)}</b>. Ask the project manager to add this email in Manage sprint → Team, then reload.</p><div class="acts" style="margin-top:16px"><button class="btn" id="signOut">Sign in with a different account</button></div>`;return}
   const timer=setTimeout(()=>{if(!S.cfg)$('#loading').textContent="Can't reach the tracker's data yet. It will appear when the connection comes back."},10000);
   const done=()=>{if(++S.loaded>=2)clearTimeout(timer)};
-  db.doc('config/sprint').onSnapshot(s=>{if(!s.metadata.fromCache)done();S.cfg=s.exists?s.data():null;if(!S.cfg){$('#main').innerHTML=S.owner?vImport():'<p class="empty">The tracker hasn\'t been set up yet. Ask the project manager to import the data.</p>';return}pickMe();softRender()},()=>{clearTimeout(timer)});
+  db.doc('config/sprint').onSnapshot(s=>{if(!s.metadata.fromCache)done();S.cfg=s.exists?s.data():null;if(!S.cfg&&S.isSuper){if(tab()!=='admin')location.hash='admin';renderNav();render();return}if(!S.cfg){$('#main').innerHTML=S.owner?vImport():'<p class="empty">The tracker hasn\'t been set up yet. Ask the project manager to import the data.</p>';return}pickMe();softRender()},()=>{clearTimeout(timer)});
   db.collection('members').onSnapshot(s=>{S.members=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));pickMe();softRender()});
   db.collection('tasks').onSnapshot(s=>{if(!s.metadata.fromCache)done();S.tasks=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));softRender()});
   db.collection('sprints').onSnapshot(s=>{S.sprints=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));softRender()});

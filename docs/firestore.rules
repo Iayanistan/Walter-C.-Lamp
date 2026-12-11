@@ -1,15 +1,50 @@
 rules_version = '2';
-// Only signed-in Google accounts listed in the "allow" collection can read or write.
-// Each allow document's ID is a lowercase email. Bootstrap: create allow/<your email> with {admin: true} in the console.
+// Walter Sprint Tracker: multi-team rules.
+//  - supers/<email>: site admins. Create these by hand in the Firebase console; nobody can write them from the app.
+//  - allow/<email>: who may sign in, which team they belong to ({team, member, admin}).
+//  - teams/<team>/...: each team's tracker data. Only that team's members (and site admins) can read or write it.
+//  - activity/<id>: append-only log of every change. Anyone signed in can add their own entries; only site admins can read.
+// Every email must be verified (Google accounts always are; email/password accounts after clicking the link).
 service cloud.firestore {
   match /databases/{database}/documents {
-    function allowed() {
-      return request.auth != null
-        && request.auth.token.email_verified == true
-        && exists(/databases/$(database)/documents/allow/$(request.auth.token.email.lower()));
-    }
+    function signedIn() { return request.auth != null && request.auth.token.email_verified == true; }
+    function em() { return request.auth.token.email.lower(); }
+    function isSuper() { return signedIn() && exists(/databases/$(database)/documents/supers/$(em())); }
+    function onList() { return signedIn() && exists(/databases/$(database)/documents/allow/$(em())); }
+    function myTeam() { return get(/databases/$(database)/documents/allow/$(em())).data.get('team', ''); }
+    function inTeam(t) { return onList() && myTeam() == t; }
+
+    // Site admins can read and fix anything, including the pre-teams backup at the root.
     match /{document=**} {
-      allow read, write: if allowed();
+      allow read, write: if isSuper();
+    }
+
+    match /supers/{email} {
+      allow read: if signedIn() && email == em();
+    }
+
+    match /teams/{team} {
+      allow read: if inTeam(team);
+      match /{document=**} {
+        allow read, write: if inTeam(team);
+      }
+    }
+
+    match /allow/{email} {
+      allow read: if signedIn() && (email == em() || (onList() && (resource == null || resource.data.get('team', '') == myTeam())));
+      // Team members can add or edit sign-ins for their own team, but cannot move people between teams
+      // or hand out the admin flag.
+      allow create: if onList() && request.resource.data.team == myTeam()
+        && request.resource.data.get('admin', false) == false;
+      allow update: if onList() && resource.data.get('team', '') == myTeam()
+        && request.resource.data.team == myTeam()
+        && request.resource.data.get('admin', false) == resource.data.get('admin', false);
+      allow delete: if onList() && resource.data.get('team', '') == myTeam() && email != em();
+    }
+
+    match /activity/{id} {
+      allow create: if signedIn() && request.resource.data.by == em()
+        && (request.resource.data.team == myTeam() || isSuper());
     }
   }
 }
