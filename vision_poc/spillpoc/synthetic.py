@@ -38,6 +38,8 @@ class SyntheticBench:
     camera_height_m: float = 0.55     # distance from camera to bench along the bench normal
     tilt_deg: float = 25.0
     noise_m: float = 0.0004           # depth noise std (D405-ish at this range)
+    noise_corr_px: float = 0.0        # spatial correlation of the noise (stereo matching
+                                      # windows make neighbours err together); 0 = independent
     bench_bgr: tuple[int, int, int] = (190, 190, 185)
     seed: int = 0
     items: list[Item] = field(default_factory=list)
@@ -93,7 +95,11 @@ class SyntheticBench:
                     sunk |= sel
         h_map[sunk] = -0.03                 # mirror: looks 3 cm below the bench
         depth = ((h_map - self.d) / self._ndotr).astype(np.float32)
-        depth += self.rng.normal(0, self.noise_m, depth.shape).astype(np.float32)
+        noise = self.rng.normal(0, 1, depth.shape).astype(np.float32)
+        if self.noise_corr_px > 0:
+            noise = cv2.GaussianBlur(noise, (0, 0), self.noise_corr_px)
+            noise /= max(1e-9, float(noise.std()))
+        depth += noise * np.float32(self.noise_m)
         depth[hole] = 0
         noisy_color = np.clip(color.astype(np.int16) + self.rng.integers(-4, 5, color.shape), 0, 255)
         self._i += 1

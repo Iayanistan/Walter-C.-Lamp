@@ -81,7 +81,10 @@ class DepthPipeline:
                 c = self.cfg.get("depth", {}).get("calibration", {})
                 bench = BenchModel.calibrate([d for d, _ in self._cal], f.intrinsics,
                                              inlier_tol=float(c.get("inlier_tol_m", 0.004)),
-                                             min_valid_fraction=float(c.get("min_valid_fraction", 0.8)))
+                                             min_valid_fraction=float(c.get("min_valid_fraction", 0.8)),
+                                             smooth_px=int(c.get("smooth_px", 0)),
+                                             ema_alpha=float(self.cfg.get("depth", {}).get("spill", {})
+                                                             .get("ema_alpha", 1.0)))
                 bench.set_color_baseline([m for _, m in self._cal])
                 self._cal.clear()
                 self._use_bench(bench)

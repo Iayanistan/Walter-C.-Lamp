@@ -117,7 +117,7 @@ colour masks ─────┴─► DepthSpillDetector, inside free only:
 
 | File | What it does |
 |---|---|
-| `spillpoc/rgbd.py` | RealSense source (depth aligned to colour, hole filling **off**), recorded-folder source, recorder |
+| `spillpoc/rgbd.py` | Orbbec Gemini 330-series and RealSense sources (depth aligned to colour, hole filling **off**), recorded-folder source, recorder |
 | `spillpoc/bench_model.py` | RANSAC bench plane, per-pixel baseline height + noise, bench region, save/load `.npz` |
 | `spillpoc/free_space.py` | Free-space model: the mask of pixels where a spill may occur |
 | `spillpoc/depth_spill.py` | Depth cues + colour fusion → `SpillReport` (same protocol/overlay/event log as before) |
@@ -125,14 +125,16 @@ colour masks ─────┴─► DepthSpillDetector, inside free only:
 
 ```powershell
 python scripts\run_depth_demo.py --source synthetic            # no hardware: scripted 10 s bench story
+pip install pyorbbecsdk2                                       # Orbbec SDK (RealSense: pyrealsense2)
 python scripts\record_rgbd.py data\rgbd\empty_bench           # record (SPACE start/stop)
 python scripts\calibrate_bench.py [--roi]                      # clear bench, SPACE -> models\bench.npz
 python scripts\run_depth_demo.py                               # live; f free-space layer, d heat map
-python -m pytest tests -q                                       # 18 synthetic tests, ~30 s
+python -m pytest tests -q                                       # 24 synthetic tests, ~35 s
 ```
 
 **How the free-space model decides "occupied":** a pixel standing more than 10 mm above the calibrated
-bench (equipment, arm, hand), anything inside a YOLO vessel box, and depth dropouts within 8 px of
+bench (equipment, arm, hand; height averaged over 5×5 px and required for 2 frames running, so noise on a
+thick puddle doesn't turn the puddle into "equipment"), anything inside a YOLO vessel box, and depth dropouts within 8 px of
 either (glass walls return no depth). Everything gets a 6 px edge margin. A pixel has to stay free for
 5 frames before spills are looked for there, and stays occupied for 5 frames after an object leaves,
 so a passing hand does not trigger an alarm. Dropouts further from equipment stay visible, so liquid
@@ -140,11 +142,29 @@ that overflows and pools around a beaker's base is still caught. The model is ge
 training data. Its masks are also exactly the labels you would need to train a segmentation network
 later.
 
-**Choosing and placing the camera.** Depth noise grows with distance squared. `calibrate_bench.py`
-prints the measured noise and the thinnest raised spill it can see. As a rough guide, a D405 at
-30–50 cm resolves 1–2 mm puddles. A D435 at 60 cm+ is too noisy for that (only ~5 mm+ shows as
-"raised"), so thin spills then depend on colour and the hole/sunk cues. Clear liquids on a matte
-bench produce those cues reliably with an IR-stereo camera. Keep the emitter on.
+**Choosing and placing the camera.** The current pick is an Orbbec Gemini 336L overhead at about
+0.86 m, where depth error is around 3 mm per pixel. That is too noisy to see a 1–3 mm puddle pixel by
+pixel: a 4σ threshold lands above the 10 mm equipment cutoff. The raised cue therefore averages height
+over a free-bench window (`depth.calibration.smooth_px`, default 8 → 17×17 px) and over time, and judges
+it against the noise of that same average. **That noise is measured at calibration, not assumed.** Stereo
+noise is spatially correlated, so averaging N pixels gains much less than √N, and only the real camera
+can say by how much. Simulated at 3 mm noise:
+
+| noise correlation | window | measured floor | thinnest raised puddle seen |
+|---|---|---|---|
+| none (best case) | 13 px | 0.2 mm | 2 mm |
+| 2 px | 13 px | 0.6 mm | 3 mm |
+| 2 px | 21 px | 0.4 mm | 2 mm |
+| 4 px | 13 px | 1.0 mm | 5 mm |
+| 4 px | 21 px | 0.7 mm | 3 mm |
+| 2 px, no averaging | – | 2.9 mm | none (even 8 mm is missed) |
+
+In every case the clear-liquid cues (hole, sunk) and colour fired. Across 200 clean frames per row there
+were no alarms; at most 5 single-frame blobs appeared, all below the 5-frame confirmation.
+`calibrate_bench.py` prints the real figure for your camera. The price of averaging is size: a puddle has
+to be roughly window-sized (~2–3 cm at 0.86 m) before its raised cue counts. If thin small spills matter,
+the wrist camera (Gemini 305 on the FR3) could take a close-up look at a suspect area, where per-pixel
+noise is far lower.
 
 **Known limits.** Clear glassware with no rim tall enough for depth and no YOLO box gets treated as
 bench, and its walls can then look like a clear-liquid spill. Keep the detector on (the default) or

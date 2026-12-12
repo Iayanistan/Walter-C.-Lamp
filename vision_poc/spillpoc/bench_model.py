@@ -20,6 +20,7 @@ camera or the bench moves.
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -67,6 +68,25 @@ def fit_plane_ransac(points: np.ndarray, inlier_tol: float = 0.004, iters: int =
     return n.astype(np.float64), d, inliers
 
 
+def nan_box(values: np.ndarray, mask: np.ndarray, k: int) -> np.ndarray:
+    """Mean of `values` over a (2k+1)^2 window, using only pixels where `mask` is true.
+
+    NaN where the window holds no usable pixel. Averaging only over masked (e.g. free bench)
+    pixels keeps the height of a beaker next door from leaking into the bench around it.
+    """
+    if k <= 0:
+        return np.where(mask, values, np.nan).astype(np.float32)
+    w = mask & np.isfinite(values)
+    v = np.where(w, values, 0).astype(np.float32)
+    size = (2 * k + 1, 2 * k + 1)
+    num = cv2.boxFilter(v, -1, size, normalize=False, borderType=cv2.BORDER_CONSTANT)
+    den = cv2.boxFilter(w.astype(np.float32), -1, size, normalize=False, borderType=cv2.BORDER_CONSTANT)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        out = num / den
+    out[den < 0.25 * size[0] * size[1]] = np.nan        # under a quarter of the window usable
+    return out.astype(np.float32)
+
+
 def _fill_holes(mask: np.ndarray) -> np.ndarray:
     """Fill enclosed holes of a 0/255 mask (flood the background from the border)."""
     h, w = mask.shape
@@ -89,6 +109,8 @@ class BenchModel:
     baseline_valid: np.ndarray           # HxW bool, depth was reliably measured at calibration
     bench_region: np.ndarray             # HxW uint8 0/255, the bench top
     color_baseline: dict[str, np.ndarray] = field(default_factory=dict)  # material -> 0/255
+    smooth_px: int = 0                   # neighbourhood radius used for smooth_std (0 = off)
+    smooth_std: np.ndarray | None = None # HxW noise of the neighbourhood-averaged height
     _ndotr: np.ndarray | None = field(default=None, repr=False)
 
     # ---- geometry ------------------------------------------------------------
@@ -127,16 +149,30 @@ class BenchModel:
         m = (self.bench_region > 0) & self.baseline_valid
         return float(np.median(self.baseline_std[m])) if m.any() else float("nan")
 
+    @property
+    def smooth_noise_floor_m(self) -> float:
+        """Like noise_floor_m, but for the neighbourhood-averaged height the raised cue uses."""
+        if self.smooth_std is None:
+            return self.noise_floor_m
+        m = (self.bench_region > 0) & self.baseline_valid
+        return float(np.median(self.smooth_std[m])) if m.any() else float("nan")
+
     # ---- calibration ---------------------------------------------------------
     @classmethod
     def calibrate(cls, depths: list[np.ndarray], intrinsics: Intrinsics,
                   roi: np.ndarray | None = None, inlier_tol: float = 0.004,
                   min_valid_fraction: float = 0.8, sample_stride: int = 4,
-                  ransac_iters: int = 400) -> "BenchModel":
+                  ransac_iters: int = 400, smooth_px: int = 0,
+                  ema_alpha: float = 1.0) -> "BenchModel":
         """Build the model from a list of HxW depth images (metres) of the bench.
 
         roi: optional 0/255 mask restricting where the bench may be (e.g. drawn by hand to
         exclude a wall or the floor beside the bench).
+        smooth_px: also measure the noise of the height averaged over a (2k+1)^2 window. This is
+        measured, not assumed: real stereo noise is spatially correlated, so averaging N pixels
+        gains less than sqrt(N), and only calibration on the real camera can say how much.
+        ema_alpha: the detector's temporal smoothing; the measured noise includes it, so the
+        threshold is set on exactly the statistic the detector looks at.
         """
         stack = np.stack(depths).astype(np.float32)
         stack[stack <= 0] = np.nan
@@ -192,6 +228,22 @@ class BenchModel:
                                       typical_sd).astype(np.float32)
         model.baseline_valid = clean
         model.bench_region = bench
+
+        if smooth_px > 0:
+            # Std over frames of the neighbourhood-averaged height, on clean bench only.
+            sm = [nan_box(h, clean, smooth_px) for h in heights]
+            a = np.float32(min(1.0, max(0.01, ema_alpha)))
+            ema, series = sm[0].copy(), []
+            for i, x in enumerate(sm[1:], 1):
+                ema = np.where(np.isfinite(ema) & np.isfinite(x), a * x + (1 - a) * ema, x)
+                if i >= min(5, len(sm) // 3):                # skip the EMA's warm-up
+                    series.append(ema.copy())
+            with np.errstate(all="ignore"), warnings.catch_warnings():
+                warnings.simplefilter("ignore", RuntimeWarning)    # all-NaN under equipment
+                ssd = np.nanstd(np.stack(series or sm), axis=0)
+            typical_ssd = float(np.nanmedian(ssd[clean])) if clean.any() else typical_sd
+            model.smooth_px = int(smooth_px)
+            model.smooth_std = np.where(clean & np.isfinite(ssd), ssd, typical_ssd).astype(np.float32)
         return model
 
     def set_color_baseline(self, masks_per_frame: list[dict[str, np.ndarray]]):
@@ -214,6 +266,8 @@ class BenchModel:
                             normal=self.normal, d=np.array(self.d),
                             baseline_height=self.baseline_height, baseline_std=self.baseline_std,
                             baseline_valid=self.baseline_valid, bench_region=self.bench_region,
+                            smooth_px=np.array(self.smooth_px),
+                            **({"smooth_std": self.smooth_std} if self.smooth_std is not None else {}),
                             **extra)
 
     @classmethod
@@ -223,4 +277,6 @@ class BenchModel:
         intr = Intrinsics(float(fx), float(fy), float(cx), float(cy), int(w), int(h))
         colors = {k[len("color_"):]: z[k] for k in z.files if k.startswith("color_")}
         return cls(intr, z["normal"], float(z["d"]), z["baseline_height"], z["baseline_std"],
-                   z["baseline_valid"].astype(bool), z["bench_region"], colors)
+                   z["baseline_valid"].astype(bool), z["bench_region"], colors,
+                   int(z["smooth_px"]) if "smooth_px" in z.files else 0,
+                   z["smooth_std"] if "smooth_std" in z.files else None)

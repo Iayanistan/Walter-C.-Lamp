@@ -1,4 +1,4 @@
-"""RGB-D frame sources: an Intel RealSense camera, or a folder of recorded frames.
+"""RGB-D frame sources: an Orbbec (Gemini 330 series) or Intel RealSense camera, or a folder.
 
 Every source yields RGBDFrame objects whose depth is already aligned to the colour image,
 so pixel (v, u) in `color` and `depth` look at the same point on the bench. Depth is in
@@ -134,6 +134,121 @@ class RealSenseSource:
         self.release()
 
 
+class OrbbecSource:
+    """Orbbec Gemini 330 series (e.g. Gemini 336L overhead) via pyorbbecsdk2 (OrbbecSDK v2).
+
+    Depth is aligned to colour in software (AlignFilter), like the SDK's example 03. The
+    device's recommended post-processing filters are used EXCEPT hole filling (missing depth
+    is a spill cue) and decimation (it would break the pixel alignment with colour).
+
+    Written against pyorbbecsdk2 2.1.x and its examples; not yet run on hardware.
+    """
+
+    SKIP_FILTERS = ("HoleFilling", "Decimation")
+
+    def __init__(self, width: int = 1280, height: int = 800, fps: int = 30,
+                 serial: str | None = None, post_filters: bool = True):
+        import pyorbbecsdk as ob  # local import: only needed with a real camera
+
+        self.ob = ob
+        if serial:
+            dev = ob.Context().query_devices().get_device_by_serial_number(serial)
+            self.pipe = ob.Pipeline(dev)
+        else:
+            self.pipe = ob.Pipeline()
+        conf = ob.Config()
+        colors = self.pipe.get_stream_profile_list(ob.OBSensorType.COLOR_SENSOR)
+        try:
+            color_profile = colors.get_video_stream_profile(width, height, ob.OBFormat.RGB, fps)
+        except Exception:  # resolution not offered: take the device default
+            color_profile = colors.get_default_video_stream_profile()
+        conf.enable_stream(color_profile)
+        depths = self.pipe.get_stream_profile_list(ob.OBSensorType.DEPTH_SENSOR)
+        conf.enable_stream(depths.get_default_video_stream_profile())
+        conf.set_frame_aggregate_output_mode(ob.OBFrameAggregateOutputMode.FULL_FRAME_REQUIRE)
+        self.pipe.start(conf)
+        self.align = ob.AlignFilter(align_to_stream=ob.OBStreamType.COLOR_STREAM)
+
+        self.filters = []
+        if post_filters:
+            sensor = self.pipe.get_device().get_sensor(ob.OBSensorType.DEPTH_SENSOR)
+            for f in sensor.get_recommended_filters():
+                name = f.get_name()
+                if f.is_disparity_transform_filter():
+                    f.enable(True)
+                elif any(skip in name for skip in self.SKIP_FILTERS):
+                    f.enable(False)
+                    continue
+                if f.is_enabled():
+                    self.filters.append(f)
+
+        self.intrinsics: Intrinsics | None = None
+        self.fps = float(fps)
+        self.is_file = False
+        self._idx = 0
+        self._t0 = time.time()
+        for _ in range(15):          # let auto-exposure settle
+            self.pipe.wait_for_frames(1000)
+
+    def _to_bgr(self, frame) -> np.ndarray | None:
+        ob, cv2 = self.ob, __import__("cv2")
+        w, h, fmt = frame.get_width(), frame.get_height(), frame.get_format()
+        data = np.asanyarray(frame.get_data())
+        if fmt == ob.OBFormat.RGB:
+            return cv2.cvtColor(data.reshape(h, w, 3), cv2.COLOR_RGB2BGR)
+        if fmt == ob.OBFormat.BGR:
+            return data.reshape(h, w, 3).copy()
+        if fmt == ob.OBFormat.MJPG:
+            return cv2.imdecode(data, cv2.IMREAD_COLOR)
+        if fmt == ob.OBFormat.YUYV:
+            return cv2.cvtColor(data.reshape(h, w, 2), cv2.COLOR_YUV2BGR_YUYV)
+        raise RuntimeError(f"unsupported Orbbec colour format {fmt}; request RGB")
+
+    def read(self) -> RGBDFrame | None:
+        for _ in range(50):
+            frames = self.pipe.wait_for_frames(1000)
+            if not frames:
+                continue
+            frames = self.align.process(frames)
+            if not frames:
+                continue
+            if hasattr(frames, "as_frame_set"):
+                frames = frames.as_frame_set()
+            c, d = frames.get_color_frame(), frames.get_depth_frame()
+            if not c or not d:
+                continue
+            for f in self.filters:
+                d = f.process(d) or d
+            if hasattr(d, "as_depth_frame"):
+                d = d.as_depth_frame()
+            h, w = d.get_height(), d.get_width()
+            depth_mm = np.frombuffer(d.get_data(), dtype=np.uint16).reshape(h, w).astype(np.float32)
+            depth = depth_mm * np.float32(d.get_depth_scale() / 1000.0)
+            color = self._to_bgr(c)
+            if color is None:
+                continue
+            if self.intrinsics is None:
+                # After D2C alignment, depth lives in the colour camera: use its intrinsics.
+                ci = c.get_stream_profile().as_video_stream_profile().get_intrinsic()
+                self.intrinsics = Intrinsics(ci.fx, ci.fy, ci.cx, ci.cy, ci.width, ci.height)
+            self._idx += 1
+            return RGBDFrame(self._idx, time.time() - self._t0, color, depth, self.intrinsics)
+        return None
+
+    def frames(self):
+        while (f := self.read()) is not None:
+            yield f
+
+    def release(self):
+        self.pipe.stop()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.release()
+
+
 class RecordedRGBDSource:
     """Replays a folder written by scripts/record_rgbd.py (or by hand / by a simulator)."""
 
@@ -201,10 +316,14 @@ class RGBDRecorder:
 
 
 def open_rgbd_source(cfg: dict, override: str | None = None):
-    """`override` (or depth.source in config): "realsense" or a recorded folder path."""
+    """`override` (or depth.source in config): "orbbec", "realsense" or a recorded folder path."""
     d = cfg.get("depth", {})
-    source = override if override is not None else d.get("source", "realsense")
-    if str(source).lower() == "realsense":
+    source = str(override if override is not None else d.get("source", "orbbec"))
+    if source.lower() == "orbbec":
+        o = d.get("orbbec", {})
+        return OrbbecSource(o.get("width", 1280), o.get("height", 800), o.get("fps", 30),
+                            o.get("serial"), o.get("post_filters", True))
+    if source.lower() == "realsense":
         rs_cfg = d.get("realsense", {})
         return RealSenseSource(rs_cfg.get("width", 848), rs_cfg.get("height", 480),
                                rs_cfg.get("fps", 30), rs_cfg.get("serial"),

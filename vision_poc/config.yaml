@@ -94,7 +94,13 @@ spill:
 # Depth + colour spill detection (RGB-D camera). See spillpoc/{bench_model,free_space,depth_spill}.py
 # and scripts/calibrate_bench.py. Heights are metres above the calibrated bench top.
 depth:
-  source: realsense          # "realsense", or a folder recorded with scripts/record_rgbd.py
+  source: orbbec             # "orbbec", "realsense", or a folder recorded with scripts/record_rgbd.py
+  orbbec:                    # current pick: Gemini 336L overhead (~0.86 m); pip install pyorbbecsdk2
+    width: 1280
+    height: 800
+    fps: 30
+    serial: null             # pick the overhead camera when the wrist camera is also plugged in
+    post_filters: true       # device-recommended filters, minus hole filling and decimation
   realsense:
     width: 848
     height: 480
@@ -108,9 +114,15 @@ depth:
     frames: 30
     inlier_tol_m: 0.004      # a point within 4 mm of the plane counts as bench
     min_valid_fraction: 0.8  # a pixel must return depth in 80 % of frames to be trusted
+    smooth_px: 8             # raised cue averages height over a 17x17 free-bench window; the
+                             # noise of that average is MEASURED here. 0 = per-pixel (fine for a
+                             # close-range camera, useless at ~3 mm noise)
   free_space:                # where a spill may be (everything else is ignored)
     occupied_height_m: 0.010 # taller than this above the bench = equipment / arm / hand
     min_tall_area: 80        # px; smaller tall specks are noise
+    tall_smooth_px: 2        # average height over 5x5 before the tall test...
+    tall_confirm_frames: 2   # ...and require it 2 frames running, so a noisy puddle stays a puddle
+    instant_tall_m: 0.020    # clearly tall (hand, arm) is occupied at once, no confirmation
     use_detector_boxes: true # also exclude YOLO vessel boxes (catches clear glass)
     box_margin_px: 12
     edge_margin_px: 6        # keep clear of object edges, where depth "flies"

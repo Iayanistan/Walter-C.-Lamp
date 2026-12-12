@@ -214,3 +214,65 @@ def test_spill_needs_persist_frames_to_fire(cfg):
     sb.clear()
     reps, _ = run(sb, bm, cfg, det.clear_frames + 2, fsm=fsm, det=det)
     assert any(r.just_cleared for r in reps)
+
+
+# ---- far overhead camera (Gemini 336L at ~0.86 m, ~3 mm depth noise) ------------------
+def overhead(seed=0):
+    # Correlated noise: stereo matching makes neighbouring pixels err together, which is
+    # what makes spatial averaging gain less than sqrt(N) on a real camera.
+    return SyntheticBench(camera_height_m=0.86, tilt_deg=0, noise_m=0.003, noise_corr_px=2, seed=seed)
+
+
+def test_noisy_thick_puddle_is_not_mistaken_for_equipment(cfg):
+    sb = overhead()
+    bm = BenchModel.calibrate([sb.render().depth for _ in range(25)], sb.intr)
+    sb.add_spill((220, 280, 360, 380), 0.008)
+    _, fs = run(sb, bm, cfg, 8)
+    assert (fs.free[310:350, 270:310] > 0).mean() > 0.9
+
+
+def test_overhead_raised_cue_needs_neighbourhood_averaging(cfg):
+    sb = overhead()
+    depths = [sb.render().depth for _ in range(25)]
+    per_pixel = BenchModel.calibrate(depths, sb.intr)
+    averaged = BenchModel.calibrate(depths, sb.intr, smooth_px=8, ema_alpha=cfg["depth"]["spill"]["ema_alpha"])
+    assert averaged.smooth_noise_floor_m < 0.5 * per_pixel.noise_floor_m
+    sb.add_spill((220, 280, 360, 380), 0.008, color=sb.bench_bgr)     # 8 mm, colourless
+    reps, _ = run(sb, per_pixel, cfg, 12)
+    assert not reps[-1].active                                       # 4 sigma > 10 mm cutoff
+    reps, _ = run(sb, averaged, cfg, 12)
+    assert reps[-1].active and reps[-1].blobs[0].cue_areas["raised"] > 0
+
+
+def test_overhead_clean_bench_no_false_alarms_with_averaging(cfg):
+    sb = overhead(seed=7).add_box(BEAKER, 0.10).add_box((420, 60, 520, 160), 0.04)
+    bm = BenchModel.calibrate([sb.render().depth for _ in range(25)], sb.intr, smooth_px=8,
+                              ema_alpha=cfg["depth"]["spill"]["ema_alpha"])
+    sb.add_box((470, 280, 590, 380), 0.015)                          # dish added after calibration
+    reps, _ = run(sb, bm, cfg, 120, segment=True)
+    assert not any(r.blobs for r in reps)
+
+
+def test_smoothing_survives_save_load(tmp_path):
+    sb = overhead()
+    bm = BenchModel.calibrate([sb.render().depth for _ in range(10)], sb.intr, smooth_px=4)
+    bm.save(tmp_path / "b.npz")
+    bm2 = BenchModel.load(tmp_path / "b.npz")
+    assert bm2.smooth_px == 4
+    np.testing.assert_array_equal(bm.smooth_std, bm2.smooth_std)
+
+
+@pytest.mark.parametrize("noisy", [False, True])
+def test_moving_hand_does_not_leave_a_spill_trail(cfg, noisy):
+    sb = overhead() if noisy else SyntheticBench()
+    bm = BenchModel.calibrate([sb.render().depth for _ in range(25)], sb.intr, smooth_px=8,
+                              ema_alpha=cfg["depth"]["spill"]["ema_alpha"])
+    fsm, det = FreeSpaceModel(bm, cfg), DepthSpillDetector(bm, cfg)
+    run(sb, bm, cfg, 6, fsm=fsm, det=det)
+    reps = []
+    for x in range(20, 520, 14):                                     # sweep left to right
+        sb.clear().add_box((x, 220, x + 120, 300), 0.12)
+        reps += run(sb, bm, cfg, 1, fsm=fsm, det=det)[0]
+    sb.clear()
+    reps += run(sb, bm, cfg, 20, fsm=fsm, det=det)[0]
+    assert not any(r.active for r in reps)

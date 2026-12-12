@@ -112,21 +112,27 @@ def main():
 
     bench = BenchModel.calibrate(depths, last.intrinsics, roi=roi,
                                  inlier_tol=float(cal.get("inlier_tol_m", 0.004)),
-                                 min_valid_fraction=float(cal.get("min_valid_fraction", 0.8)))
+                                 min_valid_fraction=float(cal.get("min_valid_fraction", 0.8)),
+                                 smooth_px=int(cal.get("smooth_px", 0)),
+                                 ema_alpha=float(dc.get("spill", {}).get("ema_alpha", 1.0)))
     bench.set_color_baseline(masks)
     bench.save(out)
 
     sp = dc.get("spill", {})
     k = float(sp.get("k_sigma", 4.0))
-    smallest = max(float(sp.get("raised_min_m", 0.0015)), k * bench.noise_floor_m)
+    smallest = max(float(sp.get("raised_min_m", 0.0015)), k * bench.smooth_noise_floor_m)
     print(f"saved {out}")
     print(f"  camera {bench.camera_height_m * 100:.1f} cm from bench, tilted {bench.tilt_deg:.1f} deg")
     print(f"  bench covers {np.count_nonzero(bench.bench_region) / bench.bench_region.size:.0%} of the image")
     print(f"  depth noise on bench (median per-pixel std): {bench.noise_floor_m * 1000:.2f} mm")
-    print(f"  smallest raised spill depth can see: ~{smallest * 1000:.1f} mm thick")
+    if bench.smooth_px:
+        print(f"  ...averaged over {2 * bench.smooth_px + 1}px windows and time: "
+              f"{bench.smooth_noise_floor_m * 1000:.2f} mm (measured, includes noise correlation)")
+    print(f"  smallest raised spill depth can see: ~{smallest * 1000:.1f} mm thick "
+          f"(and roughly {2 * bench.smooth_px + 1}px or more across)")
     if smallest > 0.004:
         print("  NOTE: thin puddles will rely on colour and the hole/sunk cues. Move the camera "
-              "closer, or use a short-range camera (D405), for the raised cue to help.")
+              "closer, raise depth.calibration.smooth_px, or confirm close-up with a wrist camera.")
     for name, m in bench.color_baseline.items():
         frac = np.count_nonzero(m & bench.bench_region) / max(1, np.count_nonzero(bench.bench_region))
         if frac > 0.01:

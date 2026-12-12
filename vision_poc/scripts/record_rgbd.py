@@ -1,4 +1,4 @@
-"""Record aligned colour + depth from the RealSense for offline tuning and evaluation.
+"""Record aligned colour + depth (camera from depth.source) for offline tuning and evaluation.
 
     python scripts/record_rgbd.py data/rgbd/empty_bench          # SPACE start/stop, q quit
     python scripts/record_rgbd.py data/rgbd/spill_01 --seconds 20 # record 20 s straight away
@@ -20,21 +20,21 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from spillpoc import load_config  # noqa: E402
-from spillpoc.rgbd import RealSenseSource, RGBDRecorder  # noqa: E402
+from spillpoc.rgbd import RGBDRecorder, open_rgbd_source  # noqa: E402
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("out")
     ap.add_argument("--config", default=None)
+    ap.add_argument("--source", default=None, help='"orbbec" or "realsense" (default: config)')
     ap.add_argument("--seconds", type=float, default=None, help="record this long without a window")
     args = ap.parse_args()
 
-    rs_cfg = load_config(args.config).get("depth", {}).get("realsense", {})
-    with RealSenseSource(rs_cfg.get("width", 848), rs_cfg.get("height", 480), rs_cfg.get("fps", 30),
-                         rs_cfg.get("serial"), rs_cfg.get("spatial_filter", True),
-                         rs_cfg.get("temporal_filter", True), rs_cfg.get("emitter", True)) as src:
-        rec = RGBDRecorder(args.out, src.intrinsics, src.fps)
+    cfg = load_config(args.config)
+    with open_rgbd_source(cfg, args.source) as src:
+        first = src.read()             # intrinsics are known once a frame has arrived
+        rec = RGBDRecorder(args.out, first.intrinsics, src.fps)
         recording = args.seconds is not None
         t_end = time.time() + args.seconds if args.seconds else None
         win = "record_rgbd: SPACE start/stop, q quit"

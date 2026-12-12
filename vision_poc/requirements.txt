@@ -7,7 +7,8 @@ pyyaml>=6.0
 roboflow>=1.1
 python-dotenv>=1.0
 # torch/torchvision are installed separately by scripts/setup_gpu.ps1 (CUDA build)
-# Depth spill detection (Intel RealSense). Optional: not needed for recorded/synthetic sources.
-pyrealsense2>=2.55; platform_machine != "aarch64"
+# Depth spill detection. Optional: not needed for recorded/synthetic sources.
+pyorbbecsdk2>=2.1          # Orbbec Gemini 330 series (current pick)
+# pyrealsense2>=2.55       # Intel RealSense, if that camera is used instead
 # Tests: python -m pytest tests -q
 pytest>=8.0

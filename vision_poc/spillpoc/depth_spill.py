@@ -6,6 +6,8 @@ Per-pixel evidence, only inside FreeSpace.free:
            calibration. Strong for dyed liquids and coloured solids; blind to clear water.
   raised   height above the calibrated bench in [min, occupied_height): a puddle, film or
            grains. Threshold per pixel = max(raised_min_m, k_sigma * that pixel's noise).
+           With depth.calibration.smooth_px > 0 the height is first averaged over free-bench
+           neighbours and compared with the calibrated noise of that average.
   hole     the pixel returned depth at calibration and now returns none: shiny or clear
            liquid scatters the camera's IR pattern. The main depth cue for clear liquids.
   sunk     the pixel reads clearly BELOW the bench: a mirror-like liquid surface reflects the
@@ -32,7 +34,7 @@ from dataclasses import dataclass, field
 import cv2
 import numpy as np
 
-from .bench_model import BenchModel
+from .bench_model import BenchModel, nan_box
 from .free_space import FreeSpace
 from .spill_detector import SpillBlob, SpillReport
 
@@ -105,10 +107,21 @@ class DepthSpillDetector:
     def depth_cues(self, fs: FreeSpace) -> dict[str, np.ndarray]:
         b = self.bench
         free = fs.free > 0
+        if self._ema is not None:
+            # Restart the average wherever the bench is not free, so an arm that just left
+            # doesn't leave a slowly fading "raised" ghost behind.
+            self._ema[~free] = np.nan
         d = self._smoothed_delta(fs.delta)
+        std = b.baseline_std
+        if b.smooth_px > 0 and b.smooth_std is not None:
+            # Average over the free-bench neighbourhood, judged against the noise of that same
+            # average as measured at calibration. Needed when per-pixel noise is ~mm (camera far
+            # away): a puddle covers hundreds of pixels even if each one alone is too noisy.
+            d = nan_box(d, free, b.smooth_px)
+            std = b.smooth_std
         valid = np.isfinite(d)
-        thr_up = np.maximum(self.raised_min, self.k_sigma * b.baseline_std)
-        thr_dn = np.maximum(self.sunk_min, self.k_sigma * b.baseline_std)
+        thr_up = np.maximum(self.raised_min, self.k_sigma * std)
+        thr_dn = np.maximum(self.sunk_min, self.k_sigma * std)
         with np.errstate(invalid="ignore"):
             raised = free & valid & (d > thr_up) & (d < self.occupied_height)
             sunk = free & valid & (d < -thr_dn)
