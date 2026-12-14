@@ -99,6 +99,18 @@ textarea{width:100%;min-height:140px}
 .paper th{background:#d9e2f3;font-weight:700}.paper .gh{background:#b4c6e7;font-weight:700}
 .paper .done td{background:#e2f0d9}.paper .miss td.st{color:#c00;font-weight:700}.paper .num{text-align:center}
 .paper .lbl{font-weight:700;margin:12px 0 6px}
+.paper.rep{font:13px/1.4 Arial,Helvetica,sans-serif}.paper .rtitle{font-size:28px;font-weight:400;margin:0 0 4px}
+.paper.rep .hl{display:flex;flex-wrap:wrap;gap:4px 28px;align-items:center}.paper.rep .hl span{margin:0}
+.paper input.rd{font:inherit;color:#111;background:#fffef2;border:0;border-bottom:1px solid #111;border-radius:0;box-shadow:none;width:8.5em;height:auto;min-height:0;padding:1px 3px;margin:0}
+.paper .stb{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:0 0 18px}.paper .stb table{width:auto;margin:0;table-layout:auto}.paper .stb td{padding:6px 10px;white-space:nowrap}
+.paper .rg{font:inherit;color:#111;background:none;border:0;padding:0 3px;cursor:pointer;border-radius:2px;text-decoration:underline dotted #999}.paper .rg:hover{outline:1px solid #888}
+.hl-R,.paper .rg.hl-R{background:#ff2b2b;color:#111}.hl-Y,.paper .rg.hl-Y{background:#ffff00;color:#111}.hl-G,.paper .rg.hl-G{background:#00ff00;color:#111}.paper .stb .hl-R,.paper .stb .hl-Y,.paper .stb .hl-G{text-decoration:none}
+.paper.rep td.fc{padding:0}.paper .rf{display:block;width:100%;box-sizing:border-box;border:0;resize:vertical;font:inherit;color:#111;background:#fffef2;padding:6px 7px;min-height:3em;field-sizing:content}.paper .rf:focus{outline:2px solid #2f5ce6;outline-offset:-2px;background:#fff}
+.paper .rf::placeholder{color:#777}.paper .rt{padding:5px 7px;white-space:pre-wrap;min-height:1.4em}.paper .ph{color:#888;font-style:italic}
+.paper.rep th{background:none}.paper .gt td{font-size:12.5px}.paper .gt .qt{font-size:11px}.paper .rmrow{margin:2px 6px 6px;color:#555}
+.repbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+@media(max-width:700px){.paper.rep{overflow-x:auto;padding:16px}.paper.rep>table{min-width:600px}}
+
 .doctabs{display:flex;gap:6px;flex-wrap:wrap;margin-top:16px}
 .drops{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-top:14px}
 .drop{border:2px dashed var(--ln);border-radius:14px;padding:22px;text-align:center;cursor:pointer;background:var(--panel);display:grid;gap:6px;place-items:center;min-height:150px}
@@ -269,7 +281,7 @@ if(!window.__mockBackend){
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const okUrl=u=>/^https:\/\/\S+$/.test(u||'');
-const S={cfg:null,members:{},tasks:{},notes:[],comments:{},sprints:{},up:{},handed:false,docTab:'plan',past:null,uid:null,owner:false,me:null,fOwner:'all',fStat:'open',q:'',edit:null,loaded:0};
+const S={cfg:null,reports:{},members:{},tasks:{},notes:[],comments:{},sprints:{},up:{},handed:false,docTab:'plan',past:null,uid:null,owner:false,me:null,fOwner:'all',fStat:'open',q:'',edit:null,loaded:0};
 let db=null,user=null,pending=false;
 const GCP=[['#2f5ce6','#8fb0ff'],['#7a3cc4','#c9a8ff'],['#007a7a','#5fd4d4'],['#b84a00','#ffa366'],['#c4283c','#ff8a95'],['#0b7a45','#5fd48f'],['#8a6500','#e6c35c'],['#4a55b0','#a8b0ff'],['#b0245f','#ff94c4'],['#1f7a70','#6fd6c8'],['#7a5545','#d8b29a']];
 const GC=GCP.map(([l,d])=>`light-dark(${l},${d})`);
@@ -422,8 +434,8 @@ function qgDoc(c){
   return `<div class="paper"><h3>Quarter Goals</h3><p class="hl"><span><b>Team:</b>${esc(c.team||'Walter C. Lamp')}</span><span><b>Date</b>${esc(c.qgDate||'')}</span><span><b>Version</b>${esc(c.qgVersion||'')}</span></p>
   <table><tr><th style="width:45%">${esc(c.name)}</th><th>Quarter Goals</th></tr>${q.map(r=>`<tr><td>${(r.sprint||[]).map(x=>`<p style="margin:0 0 6px">${esc(x)}</p>`).join('')}</td><td>${esc(r.text)}</td></tr>`).join('')}</table>
   ${h.length?`<p class="lbl">Quarter Goals Change History</p><table><tr><th style="width:12%">Document Version</th><th style="width:15%">Date Created</th><th style="width:18%">Project Manager</th><th>Change Summary</th></tr>${h.map(r=>`<tr><td class="num">${esc(r.version)}</td><td>${esc(r.date)}</td><td>${esc(r.pm)}</td><td style="white-space:pre-line">${esc(r.summary)}</td></tr>`).join('')}</table>`:''}</div>`}
-const docTabs=()=>`<div class="doctabs"><button class="chip noav" data-doctab="plan" aria-pressed="${S.docTab==='plan'}">Sprint plan</button><button class="chip noav" data-doctab="qg" aria-pressed="${S.docTab==='qg'}">Quarter goals</button></div>`;
-function vPlan(){return `<h1>${esc(S.cfg.name)} plan</h1><p class="sub">The current goals and tasks, laid out like the Word document. Completion dates fill in as tasks are finished.</p>${docTabs()}${S.docTab==='qg'?qgDoc(S.cfg):planDoc(S.cfg,cur(),false)}`}
+const docTabs=()=>`<div class="doctabs"><button class="chip noav" data-doctab="plan" aria-pressed="${S.docTab==='plan'}">Sprint plan</button><button class="chip noav" data-doctab="qg" aria-pressed="${S.docTab==='qg'}">Quarter goals</button><button class="chip noav" data-doctab="rep" aria-pressed="${S.docTab==='rep'}">Sprint report</button></div>`;
+function vPlan(){return `<h1>${esc(S.cfg.name)} plan</h1><p class="sub">The current goals and tasks, laid out like the Word document. Completion dates fill in as tasks are finished.</p>${docTabs()}${S.docTab==='qg'?qgDoc(S.cfg):S.docTab==='rep'?reportDoc(S.cfg,cur(),S.cfg.current):planDoc(S.cfg,cur(),false)}`}
 function vPast(){
   const list=Object.entries(S.sprints).sort((a,b)=>(b[1].start||'').localeCompare(a[1].start||''));
   if(!list.length)return '<h1>Past sprints</h1><div class="board"><p class="empty">No finished sprints yet. When a new PM takes over, the sprint that just ended shows up here.</p></div>';
@@ -433,7 +445,102 @@ function vPast(){
   return `<h1>Past sprints</h1><p class="sub">Every finished sprint with its goals at the time, what got done and what didn't.${canManage()?' Bring unfinished tasks into the current sprint from here.':''}</p>
   <div class="sprints">${list.map(([id,sp])=>{const t=Object.values(S.tasks).filter(x=>x.sprint===id);return `<button class="sp" data-past="${esc(id)}" aria-pressed="${id===S.past}"><b>${esc(sp.name)}</b><small>${esc(fmtDay(sp.start))} to ${esc(fmtDay(sp.end))} · PM ${esc(sp.pmName||name(sp.pm))}</small><small>${sp.completionRecorded===false?`${t.length} tasks · completion not recorded`:`${t.filter(x=>x.done).length} of ${t.length} tasks done`}</small></button>`}).join('')}</div>
   ${canManage()&&open?`<div class="bar"><button class="btn pri" data-carryall="${esc(S.past)}">Add all ${open} unfinished tasks to ${esc(S.cfg.name)}</button></div>`:''}
-  ${docTabs()}${S.docTab==='qg'?qgDoc(sel):planDoc(sel,ts,true)}`}
+  ${docTabs()}${S.docTab==='qg'?qgDoc(sel):S.docTab==='rep'?reportDoc(sel,ts,S.past):planDoc(sel,ts,true)}`}
+// ---- Sprint report (same layout as the team's Sprint Report .docx) ----
+const RYG={done:'G',working:'Y',stuck:'Y',todo:'R'},RYGN={R:'Red',Y:'Yellow',G:'Green'};
+const actH=t=>{const n=Number(t.actualHours);return t.actualHours!==''&&t.actualHours!=null&&isFinite(n)?n:0};
+const sumH=a=>Math.round(a.reduce((s,t)=>s+actH(t),0)*100)/100;
+const aggRYG=a=>{const s=a.map(t=>RYG[status(t)]);return !s.length||s.every(x=>x==='R')?'R':s.every(x=>x==='G')?'G':'Y'};
+const ownerName=k=>k==='team'?'Entire team':first(k);
+function reportData(c,ts,sid){
+  const r=S.reports[sid]||{},goals=c.goals||[];
+  const qgs=(c.quarterGoals||[]).map((q,i)=>{const m=/^\s*(\d+)\s*\.?\s*([\s\S]*)$/.exec(q.text||'');return {n:m?m[1]:String(i+1),text:(m?m[2]:q.text||'').trim()}});
+  const ids=[...goals.map(g=>g.id),...new Set(ts.map(t=>t.goal).filter(g=>g!=='A'&&!goals.some(x=>x.id===g)))];
+  const qgOf=id=>String(id||'').split('.')[0];
+  const sections=ids.map(id=>{const gt=goals.find(x=>x.id===id),rows=ts.filter(t=>t.goal===id).sort(byNum);if(!rows.length&&!gt)return null;
+    const qn=qgOf(id),qrows=ts.filter(t=>t.goal!=='A'&&qgOf(t.goal)===qn),q=qgs.find(x=>x.n===qn);
+    return {qn,qText:q?q.text:'',qTime:sumH(qrows),qSt:aggRYG(qrows),id,text:(gt?gt.text:id).replace(new RegExp('^'+String(id).replace(/\./g,'\\.')+'\\.?\\s*'),''),time:sumH(rows),st:aggRYG(rows),
+      tasks:rows.map(t=>({num:t.num,text:t.text,owner:ownerName(t.owner),time:actH(t),st:RYG[status(t)]}))}}).filter(Boolean);
+  const planFocus=n=>(c.focus||[]).find(f=>(f.name||'').toLowerCase()===String(n).toLowerCase())?.focus||'';
+  const mk=[...new Set([...Object.keys(S.members),...ts.map(t=>t.owner).filter(k=>k&&k!=='team'&&S.members[k])])].sort((a,b)=>name(a).localeCompare(name(b)));
+  const members=mk.map(k=>({k,name:name(k),focus:r.focus?.[k]??planFocus(name(k)),effort:sumH(ts.filter(t=>t.owner===k))}));
+  const issues=(r.issues&&r.issues.length?r.issues:[{issue:'',action:''},{issue:'',action:''},{issue:'',action:''}]);
+  return {title:`${c.name} Report`,pm:c.pmName||name(c.pm),team:c.team||S.teamName||'',date:r.date??usDate(c.end),proj:r.projectStatus||'',teamSt:r.teamStatus||'',summary:r.summary||'',members,sections,
+    adminTitle:c.adminTitle||'Administration and other value-added tasks during this sprint',admin:ts.filter(t=>t.goal==='A').sort(byNum).map(t=>({num:t.num,text:t.text,owner:ownerName(t.owner),est:t.hours??''})),issues,updatedAt:r.updatedAt||'',updatedBy:r.updatedBy||''}}
+const stPill=v=>v?`<span class="hl-${v}">${RYGN[v]}</span>`:'';
+function reportDoc(c,ts,sid){
+  const d=reportData(c,ts,sid),ed=canManage(),s=esc(sid);
+  const fld=(key,val,ph,rows=3)=>ed?`<textarea class="rf" data-rep="${esc(key)}" data-sid="${s}" rows="${rows}" placeholder="${esc(ph)}" aria-label="${esc(ph)}">${esc(val)}</textarea>`:`<div class="rt">${esc(val)||'<span class="ph">Not filled in yet</span>'}</div>`;
+  const ryg=(key,v,label)=>`<td class="sl"><b>${label}</b></td><td class="sv">${['R','Y','G'].map((x,i)=>{const on=v===x;const t=ed?`<button class="rg ${on?'hl-'+x:''}" data-rgb="${key}" data-v="${x}" data-sid="${s}" aria-pressed="${on}" aria-label="${label}: ${RYGN[x]}">${x}</button>`:`<span class="${on?'hl-'+x:''}">${x}</span>`;return t+(i===0?', ':i===1?', or ':'')}).join('')}</td>`;
+  const gt=sec=>`<table class="gt"><colgroup><col style="width:6.4%"><col style="width:56.8%"><col style="width:10.9%"><col style="width:11.7%"><col style="width:14.2%"></colgroup>
+    <tr><td colspan="2">Quarter Goal ${esc(sec.qn)}</td><td>Owner</td><td>Time</td><td>Status</td></tr>
+    <tr><td class="num"><b>${esc(sec.qn)}.</b></td><td class="qt">${esc(sec.qText)}</td><td></td><td>${sec.qTime}</td><td>${stPill(sec.qSt)}</td></tr>
+    <tr><td class="num"><b>${esc(sec.id)}</b></td><td><b>${esc(sec.text)}</b></td><td></td><td>${sec.time}</td><td>${stPill(sec.st)}</td></tr>
+    ${sec.tasks.map(t=>`<tr><td class="num">${esc(t.num)}</td><td>${esc(t.text)}</td><td>${esc(t.owner)}</td><td>${t.time}</td><td>${stPill(t.st)}</td></tr>`).join('')}</table>`;
+  const who=d.updatedAt?`<p class="sub">Last saved ${esc(fmtDay(d.updatedAt.slice(0,10)))}${d.updatedBy?` by ${esc(name(d.updatedBy))}`:''}.</p>`:'';
+  return `<div class="bar repbar"><button class="btn pri" data-exportrep="${s}">Export as Word document</button>${ed?'<small class="hint">Your edits save when you click out of a box.</small>':'<small class="hint">Only the project manager can fill in the report.</small>'}</div>${who}
+  <div class="paper rep"><h3 class="rtitle">${esc(d.title)}</h3>
+  <p class="hl"><span>Project Manager: <u>${esc(d.pm)}</u></span><span>Team: <u>${esc(d.team)}</u></span><span>Date: ${ed?`<input class="rd" data-rep="date" data-sid="${s}" value="${esc(d.date)}" aria-label="Report date">`:`<u>${esc(d.date)}</u>`}</span></p>
+  <div class="stb"><table><tr>${ryg('projectStatus',d.proj,'Project Status')}</tr></table><table><tr>${ryg('teamStatus',d.teamSt,'Team Status')}</tr></table></div>
+  <table><tr><td>Summary</td></tr><tr><td class="fc">${fld('summary',d.summary,'Summary of the sprint',8)}</td></tr></table>
+  <table><colgroup><col style="width:18.6%"><col style="width:68.1%"><col style="width:13.3%"></colgroup><tr><th>Team Member</th><th>Sprint Focus</th><th>Effort (hr)</th></tr>
+  ${d.members.map(m=>`<tr><td>${esc(m.name)}</td><td class="fc">${fld('focus.'+m.k,m.focus,`Sprint focus for ${m.name}`,3)}</td><td>${m.effort}</td></tr>`).join('')}</table>
+  ${d.sections.map(gt).join('')||'<p>No sprint goals loaded.</p>'}
+  ${d.admin.length?`<table><colgroup><col style="width:10.3%"><col style="width:52.7%"><col style="width:9.7%"><col style="width:27.3%"></colgroup><tr><td colspan="4">${esc(d.adminTitle)}</td></tr><tr><td>Task #</td><td>Task</td><td>Owner</td><td>Estimated Time for Completion (hr)</td></tr>${d.admin.map(t=>`<tr><td>${esc(t.num)}</td><td>${esc(t.text)}</td><td>${esc(t.owner)}</td><td>${esc(t.est)}</td></tr>`).join('')}</table>`:''}
+  <table class="it"><tr><th>Critical Issues and/or Risks</th><th>Recommended Actions to Address Issue and/or Mitigate Risk</th></tr>
+  ${d.issues.map((x,i)=>`<tr><td class="fc">${fld(`issues.${i}.issue`,x.issue,`Issue or risk ${i+1}`,2)}</td><td class="fc">${fld(`issues.${i}.action`,x.action,`Recommended action ${i+1}`,2)}${ed&&d.issues.length>1?`<button class="btn ghost sm rmrow" data-rmissue="${i}" data-sid="${s}" aria-label="Remove row ${i+1}">Remove row</button>`:''}</td></tr>`).join('')}</table>
+  ${ed?`<button class="btn sm" data-addissue="${s}">Add issue row</button>`:''}</div>`}
+async function saveRep(sid,patch){
+  const r={...(S.reports[sid]||{}),...patch,updatedAt:new Date().toISOString(),updatedBy:S.me||''};S.reports[sid]=r;
+  try{await db.doc('reports/'+sid).set(r)}catch(x){toast('Could not save the report.')}}
+function repField(sid,key,val){
+  const r=S.reports[sid]||{};
+  if(key.startsWith('focus.'))return saveRep(sid,{focus:{...(r.focus||{}),[key.slice(6)]:val}});
+  if(key.startsWith('issues.')){const [,i,f]=key.split('.');const d=repSprint(sid);const a=reportData(d.c,d.ts,sid).issues.map(x=>({...x}));a[i]={...a[i],[f]:val};return saveRep(sid,{issues:a})}
+  return saveRep(sid,{[key]:val})}
+function repSprint(sid){
+  if(sid===S.cfg.current)return {c:S.cfg,ts:cur()};
+  return {c:S.sprints[sid]||{},ts:Object.entries(S.tasks).filter(([,t])=>t.sprint===sid).map(([id,t])=>({id,...t}))}}
+// ---- Word export ----
+const xe=v=>String(v??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'');
+const HLW={R:'red',Y:'yellow',G:'green'};
+function wRun(t,o={}){return `<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:eastAsia="Arial" w:cs="Arial"/>${o.b?'<w:b/>':''}${o.u?'<w:u w:val="single"/>':''}<w:sz w:val="${o.sz||20}"/><w:szCs w:val="${o.sz||20}"/>${o.hl?`<w:highlight w:val="${o.hl}"/>`:''}</w:rPr>${String(t).split('\t').map(x=>`<w:t xml:space="preserve">${xe(x)}</w:t>`).join('<w:tab/>')}</w:r>`}
+function wP(runs,o={}){return `<w:p><w:pPr>${o.keep?'<w:keepNext/>':''}${o.tabs?`<w:tabs>${o.tabs.map(p=>`<w:tab w:val="left" w:pos="${p}"/>`).join('')}</w:tabs>`:''}<w:spacing w:before="0" w:after="${o.after??0}" w:line="${o.line||240}" w:lineRule="auto"/>${o.jc?`<w:jc w:val="${o.jc}"/>`:''}</w:pPr>${runs}</w:p>`}
+const wText=(t,o={},po={})=>String(t??'').split('\n').map(l=>wP(l?wRun(l,o):'',po)).join('')||wP('',po);
+const B4='<w:top w:val="single" w:sz="4" w:space="0" w:color="000000"/><w:left w:val="single" w:sz="4" w:space="0" w:color="000000"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="000000"/><w:right w:val="single" w:sz="4" w:space="0" w:color="000000"/>';
+function wTc(w,inner,o={}){return `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${o.span?`<w:gridSpan w:val="${o.span}"/>`:''}${o.borders!=null?`<w:tcBorders>${o.borders}</w:tcBorders>`:''}</w:tcPr>${inner||wP('')}</w:tc>`}
+function wTbl(grid,rows,o={}){const W=grid.reduce((a,b)=>a+b,0);const bd=o.noBorders?'':`<w:tblBorders>${B4}<w:insideH w:val="single" w:sz="4" w:space="0" w:color="000000"/><w:insideV w:val="single" w:sz="4" w:space="0" w:color="000000"/></w:tblBorders>`;
+  return `<w:tbl><w:tblPr><w:tblW w:w="${W}" w:type="dxa"/><w:tblInd w:w="${o.ind||0}" w:type="dxa"/>${bd}<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="40" w:type="dxa"/><w:left w:w="100" w:type="dxa"/><w:bottom w:w="40" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar><w:tblLook w:val="0000"/></w:tblPr><w:tblGrid>${grid.map(g=>`<w:gridCol w:w="${g}"/>`).join('')}</w:tblGrid>${rows.map(r=>`<w:tr><w:trPr><w:cantSplit/></w:trPr>${r}</w:tr>`).join('')}</w:tbl>`}
+function reportXml(d){
+  const sp=wP(''),R=(t,o)=>wRun(t,o);
+  const head=wP(R(d.title,{sz:52}),{after:60,line:276,keep:true})+wP(R('Project Manager: ',{sz:22})+R(d.pm,{sz:22,u:1})+R('\tTeam: ',{sz:22})+R(d.team,{sz:22,u:1})+R('\tDate: ',{sz:22})+R(d.date,{sz:22,u:1}),{tabs:[3600,6840],line:276});
+  const ryg=v=>['R','Y','G'].map((x,i)=>R(x,{sz:22,hl:v===x?HLW[x]:''})+(i<2?R(i===0?', ':', or ',{sz:22}):'')).join('');
+  const nb='<w:top w:val="nil"/><w:bottom w:val="nil"/>';
+  const status=wTbl([1800,1815,1815,1815,1815],[wTc(1800,wP(R('Project Status',{b:1,sz:22}),{line:276}),{borders:B4})+wTc(1815,wP(ryg(d.proj),{line:276}),{borders:B4})+wTc(1815,'',{borders:nb})+wTc(1815,wP(R('Team Status',{b:1,sz:22}),{line:276}),{borders:B4})+wTc(1815,wP(ryg(d.teamSt),{line:276}),{borders:B4})],{noBorders:1});
+  const summary=wTbl([9350],[wTc(9350,wP(R('Summary',{sz:22}))),wTc(9350,wText(d.summary,{sz:22},{line:276,after:120}))]);
+  const mem=wTbl([1795,6570,1280],[wTc(1795,wP(R('Team Member',{b:1})))+wTc(6570,wP(R('Sprint Focus',{b:1})))+wTc(1280,wP(R('Effort (hr)',{b:1}))),...d.members.map(m=>wTc(1795,wText(m.name))+wTc(6570,wText(m.focus))+wTc(1280,wText(String(m.effort))))]);
+  const G=[659,5836,1117,1201,1459],st=v=>wP(v?R(RYGN[v],{sz:18,hl:HLW[v]}):'');
+  const goals=d.sections.map(s=>wTbl(G,[
+    wTc(G[0]+G[1],wP(R('Quarter Goal '+s.qn)),{span:2})+wTc(G[2],wP(R('Owner')))+wTc(G[3],wP(R('Time')))+wTc(G[4],wP(R('Status'))),
+    wTc(G[0],wP(R(s.qn+'.',{b:1,sz:18}),{jc:'center'}))+wTc(G[1],wText(s.qText,{sz:16}))+wTc(G[2],'')+wTc(G[3],wP(R(s.qTime)))+wTc(G[4],st(s.qSt)),
+    wTc(G[0],wP(R(s.id,{b:1,sz:18}),{jc:'center'}))+wTc(G[1],wText(s.text,{b:1,sz:18}))+wTc(G[2],'')+wTc(G[3],wP(R(s.time)))+wTc(G[4],st(s.st)),
+    ...s.tasks.map(t=>wTc(G[0],wP(R(t.num),{jc:'center'}))+wTc(G[1],wText(t.text))+wTc(G[2],wText(t.owner))+wTc(G[3],wP(R(t.time)))+wTc(G[4],st(t.st)))],{ind:-456})+sp).join('');
+  const A=[1056,5400,990,2802];
+  const admin=d.admin.length?wTbl(A,[wTc(A.reduce((a,b)=>a+b),wText(d.adminTitle),{span:4}),wTc(A[0],wP(R('Task #')))+wTc(A[1],wP(R('Task')))+wTc(A[2],wP(R('Owner')))+wTc(A[3],wP(R('Estimated Time for Completion (hr)'))),
+    ...d.admin.map(t=>wTc(A[0],wText(t.num))+wTc(A[1],wText(t.text))+wTc(A[2],wText(t.owner))+wTc(A[3],wText(String(t.est))))],{ind:-456})+sp:'';
+  const iss=wTbl([4675,4675],[wTc(4675,wP(R('Critical Issues and/or Risks',{b:1,sz:18})))+wTc(4675,wP(R('Recommended Actions to Address Issue and/or Mitigate Risk',{b:1,sz:18}))),...d.issues.map(x=>wTc(4675,wText(x.issue))+wTc(4675,wText(x.action)))]);
+  const body=head+sp+status+sp+summary+sp+sp+mem+sp+goals+admin+iss+sp;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`}
+async function exportReport(sid){
+  const {c,ts}=repSprint(sid),d=reportData(c,ts,sid),Z=await loadZip(),z=new Z();
+  z.file('[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>');
+  z.file('_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+  z.file('word/_rels/document.xml.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>');
+  z.file('word/styles.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:eastAsia="Arial" w:cs="Arial"/><w:sz w:val="20"/><w:szCs w:val="20"/><w:lang w:val="en-US"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style><w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/><w:tblPr><w:tblInd w:w="0" w:type="dxa"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style></w:styles>');
+  z.file('word/document.xml',reportXml(d));
+  const blob=await z.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',compression:'DEFLATE'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`${(d.title||'Sprint Report').replace(/[\\/:*?"<>|]+/g,'-')}.docx`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
+window.__reportXml=sid=>{const {c,ts}=repSprint(sid);return reportXml(reportData(c,ts,sid))};
 function vUpload(){
   if(!canUpload())return '<p class="empty">Only the project manager can upload the sprint plan.</p>';
   const u=S.up,p=u.plan,q=u.qg;
@@ -618,6 +725,7 @@ async function setStatus(id,s){
   }else if(on&&!was)toast(`${esc(t.num)} is done.`)
 }
 document.addEventListener('change',e=>{const el=e.target;
+  if(el.dataset.rep&&el.dataset.sid){repField(el.dataset.sid,el.dataset.rep,el.value);return}
   if(el.id==='actTeam'){S.actTeam=el.value;render()}
   else if(el.dataset.tick)setStatus(el.dataset.tick,el.checked?'done':'todo');
   else if(el.dataset.status){el.className='pill s-'+el.value;setStatus(el.dataset.status,el.value)}
@@ -629,7 +737,11 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#modal').innerHT
 window.addEventListener('hashchange',()=>{scrollTo(0,0);render()});
 document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.tab){if(tab()===d.tab)render();else location.hash=d.tab}
-  else if(d.doctab){S.docTab=d.doctab;render()}else if(d.past){S.past=d.past;render()}
+  else if(d.doctab){S.docTab=d.doctab;render()}
+  else if(d.rgb){const r=S.reports[d.sid]||{};saveRep(d.sid,{[d.rgb]:r[d.rgb]===d.v?'':d.v})}
+  else if(d.exportrep){b.disabled=true;try{await exportReport(d.exportrep)}catch(x){toast(esc(x.message||'Could not build the Word document.'))}b.disabled=false}
+  else if(d.addissue){const {c,ts}=repSprint(d.addissue);saveRep(d.addissue,{issues:[...reportData(c,ts,d.addissue).issues,{issue:'',action:''}]})}
+  else if(d.rmissue){const {c,ts}=repSprint(d.sid);const a=reportData(c,ts,d.sid).issues.filter((x,i)=>i!==Number(d.rmissue));saveRep(d.sid,{issues:a})}else if(d.past){S.past=d.past;render()}
   else if(d.fin)finModal(d.fin);
   else if(b.id==='closeModal')$('#modal').innerHTML='';
   else if(d.carry){b.disabled=true;try{await carry(d.carry);toast('Added to '+esc(S.cfg.name)+'.')}catch(x){toast('Could not add that task.')}}
@@ -698,6 +810,7 @@ function pickMe(){
   db.collection('tasks').onSnapshot(s=>{if(!s.metadata.fromCache)done();S.tasks=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));softRender()});
   db.collection('sprints').onSnapshot(s=>{S.sprints=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));softRender()});
   db.collection('comments').onSnapshot(s=>{const m={};s.docs.forEach(d=>{const x={id:d.id,...d.data()};(m[x.taskId]=m[x.taskId]||[]).push(x)});Object.values(m).forEach(a=>a.sort((p,q)=>(p.at||'').localeCompare(q.at||'')));S.comments=m;softRender();if($('#fCmt')){const ta=$('#fCmt textarea'),keep=ta?.value,foc=document.activeElement===ta;cmtModal($('#fCmt').dataset.id);const nt=$('#fCmt textarea');if(nt){nt.value=keep||'';if(!foc)nt.blur()}}});
+  db.collection('reports').onSnapshot(s=>{S.reports=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));softRender()});
   db.collection('notifications').onSnapshot(s=>{S.notes=s.docs.map(d=>({id:d.id,...d.data()}));softRender()});
 })();
 }
