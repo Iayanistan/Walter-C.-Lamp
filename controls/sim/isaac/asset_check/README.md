@@ -50,3 +50,14 @@ Drop test: each asset is dropped on a ground plane for 3 s. Vessels/parts must n
 slide away; fixtures get a 1 cm probe ball dropped on top; robots must not sag more than 5 cm.
 
 Tests (no Isaac Sim needed): `pip install usd-core numpy pytest && pytest tests`.
+
+## See everything in one scene
+
+`build_check_scene.py` lays every `*_sim_ready.usd` out on one floor (fixtures at the back, vessels, then parts,
+robots to the left), adds lights, a physics scene and a camera, saves `_isaac_check\check_scene.usda`, and opens it.
+It runs the checker first if there is no report yet. Press Play to watch the physics.
+
+```bat
+cd /d C:\isaacsim
+python.bat "<repo>\controls\sim\isaac\asset_check\build_check_scene.py" --input "%USERPROFILE%\Downloads\Check pleas"
+```
