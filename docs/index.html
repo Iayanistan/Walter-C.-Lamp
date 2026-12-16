@@ -176,7 +176,7 @@ aside{border-right:1px solid var(--gline)}
 body{font-size:15px;line-height:1.45}
 aside{-webkit-backdrop-filter:none;backdrop-filter:none;background:light-dark(rgba(245,246,250,.94),rgba(22,24,31,.94));position:sticky;top:0;z-index:20;flex-wrap:nowrap;gap:8px;padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top))}
 .logo{font-size:15px;gap:8px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.logo i{flex:none;width:28px;height:28px;font-size:13px;border-radius:8px}
-.me{display:flex;align-items:center;gap:6px;margin-left:auto;flex:none}.me .row>div,.me .hint{display:none}.me .av.lg{width:30px;height:30px;font-size:12px}
+.me{display:flex;align-items:center;gap:6px;margin-left:auto;flex:none}#saveSnap{display:none}.me .row>div,.me .hint{display:none}.me .av.lg{width:30px;height:30px;font-size:12px}
 .me select{width:auto;max-width:96px;min-height:32px;padding:4px 8px;font-size:13px}.me .btn.sm{min-height:32px;padding:4px 10px;font-size:12px}
 .nav{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:0;padding:4px 4px max(6px,env(safe-area-inset-bottom));background:var(--glass);-webkit-backdrop-filter:blur(24px) saturate(140%);backdrop-filter:blur(24px) saturate(140%);border-top:1px solid var(--gline)}
 .nav button{flex-direction:column;justify-content:center;gap:2px;padding:6px 2px;min-height:50px;font-size:11px;font-weight:600;position:relative}.nav button .s{display:block}.nav svg{width:22px;height:22px}
@@ -335,7 +335,7 @@ function renderNav(){
   const viewAs=S.owner||!S.uid?`<select id="viewAs" aria-label="View as"><option value="">View as…</option>${Object.keys(S.members).map(k=>`<option value="${esc(k)}" ${k===S.me?'selected':''}>${esc(name(k))}</option>`).join('')}</select>`:'';
   const tn=$('#teamName');if(tn)tn.textContent=S.teamName||'';
   const ttl=trackerTitle();if($('#appTitle').textContent!==ttl){$('#appTitle').textContent=ttl;$('#logoI').textContent=(ttl.match(/[A-Za-z0-9]/)||['W'])[0].toUpperCase();document.title=ttl}
-  $('#who').innerHTML=`<button class="btn sm" id="signOut" style="justify-self:start">Sign out</button><small class="hint">Changes are logged for the site admin.</small>`+(S.me?`<div class="row">${av(S.me,'lg')}<div><b>${esc(name(S.me))}</b><div>${S.me===pm()?'Project manager':esc(S.members[S.me]?.role||'Team member')}</div></div></div>`:'<span class="hint">Not linked yet</span>')+viewAs;
+  $('#who').innerHTML=`<div class="row" style="gap:6px"><button class="btn sm" id="signOut" style="white-space:nowrap">Sign out</button>${S.cfg?'<button class="btn sm" id="saveSnap" style="white-space:nowrap" title="Download every tab as it looks right now">Save snapshot</button>':''}</div><small class="hint">Changes are logged for the site admin.</small>`+(S.me?`<div class="row">${av(S.me,'lg')}<div><b>${esc(name(S.me))}</b><div>${S.me===pm()?'Project manager':esc(S.members[S.me]?.role||'Team member')}</div></div></div>`:'<span class="hint">Not linked yet</span>')+viewAs;
 }
 function vMine(){
   if(!S.me)return vClaim();
@@ -469,7 +469,7 @@ function reportData(c,ts,sid){
     adminTitle:c.adminTitle||'Administration and other value-added tasks during this sprint',admin:ts.filter(t=>t.goal==='A').sort(byNum).map(t=>({num:t.num,text:t.text,owner:ownerName(t.owner),est:t.hours??''})),issues,updatedAt:r.updatedAt||'',updatedBy:r.updatedBy||''}}
 const stPill=v=>v?`<span class="hl-${v}">${RYGN[v]}</span>`:'';
 function reportDoc(c,ts,sid){
-  const d=reportData(c,ts,sid),ed=canManage(),s=esc(sid);
+  const d=reportData(c,ts,sid),ed=canManage()&&!S.snap,s=esc(sid);
   const fld=(key,val,ph,rows=3)=>ed?`<textarea class="rf" data-rep="${esc(key)}" data-sid="${s}" rows="${rows}" placeholder="${esc(ph)}" aria-label="${esc(ph)}">${esc(val)}</textarea>`:`<div class="rt">${esc(val)||'<span class="ph">Not filled in yet</span>'}</div>`;
   const ryg=(key,v,label)=>`<td class="sl"><b>${label}</b></td><td class="sv">${['R','Y','G'].map((x,i)=>{const on=v===x;const t=ed?`<button class="rg ${on?'hl-'+x:''}" data-rgb="${key}" data-v="${x}" data-sid="${s}" aria-pressed="${on}" aria-label="${label}: ${RYGN[x]}">${x}</button>`:`<span class="${on?'hl-'+x:''}">${x}</span>`;return t+(i===0?', ':i===1?', or ':'')}).join('')}</td>`;
   const gt=sec=>`<table class="gt"><colgroup><col style="width:6.4%"><col style="width:56.8%"><col style="width:10.9%"><col style="width:11.7%"><col style="width:14.2%"></colgroup>
@@ -541,6 +541,38 @@ async function exportReport(sid){
   const blob=await z.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',compression:'DEFLATE'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`${(d.title||'Sprint Report').replace(/[\\/:*?"<>|]+/g,'-')}.docx`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
 window.__reportXml=sid=>{const {c,ts}=repSprint(sid);return reportXml(reportData(c,ts,sid))};
+// ---- Snapshot: one static HTML file with every tab as it looks right now ----
+function snapshotHTML(){
+  const keep={docTab:S.docTab,past:S.past,fStat:S.fStat,fOwner:S.fOwner,q:S.q};
+  const secs=[];const add=(id,label,html)=>secs.push({id,label,html:html.replace(/<details /g,'<details open ')});
+  S.snap=true;
+  try{
+    S.fStat='all';S.fOwner='all';S.q='';
+    if(S.me)add('mine','My work',vMine());
+    add('board','Team board',vAll());
+    for(const [k,l] of [['plan','Sprint plan'],['qg','Quarter goals'],['rep','Sprint report']]){S.docTab=k;add('plan-'+k,l,vPlan())}
+    const past=Object.entries(S.sprints).sort((a,b)=>(b[1].start||'').localeCompare(a[1].start||''));
+    if(!past.length)add('past','Past sprints',vPast());
+    for(const [id,sp] of past){S.past=id;for(const [k,l] of [['plan','plan'],['qg','quarter goals'],['rep','report']]){S.docTab=k;add(`past-${id}-${k}`,`${sp.name||id} ${l}`,vPast())}}
+    if(S.me)add('inbox','Inbox',vInbox());
+    if(canManage())add('manage','Manage sprint',vManage());
+  }finally{Object.assign(S,keep);S.snap=false}
+  const ttl=trackerTitle(),when=new Date(),stamp=when.toLocaleString(undefined,{dateStyle:'long',timeStyle:'short'});
+  const head=[...document.querySelectorAll('head link[rel=stylesheet],head link[rel=preconnect],head style')].map(n=>n.outerHTML).join('');
+  const css=`<style>.snap main button,.snap main .repbar,.snap main #q,.snap main .drop,.snap main .docrow,.snap main #exportBox{display:none!important}
+.snap section{padding-bottom:40px;margin-bottom:40px;border-bottom:2px dashed var(--ln);scroll-margin-top:16px}.snap section:last-child{border:0}
+.snap .nav a{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:9px;font-weight:600;font-size:14px;color:var(--ink);text-decoration:none}.snap .nav a:hover{background:var(--hov)}
+.snap .nav a.sub2{padding-left:26px;font-weight:500;font-size:13px;color:var(--sl)}.snap aside{overflow-y:auto}.snap .stampb{font-size:12px;color:var(--sl);padding:0 8px}
+@media(max-width:700px){.snap{display:block}.snap aside{position:static;height:auto;border-right:0;border-bottom:1px solid var(--ln);flex-direction:column;align-items:stretch;gap:10px}.snap .logo{padding:0}.snap .stampb{padding:0}.snap .nav{position:static;display:flex;flex-wrap:wrap;gap:4px;background:none;border:0;padding:0;-webkit-backdrop-filter:none;backdrop-filter:none}.snap .nav a{padding:6px 10px;font-size:13px;border:1px solid var(--ln)}.snap .nav a.sub2{padding-left:10px}.snap main{padding-bottom:40px}}</style>`;
+  const nav=secs.map(x=>`<a href="#${esc(x.id)}" class="${/^plan-(qg|rep)|^past-.*-(qg|rep)$/.test(x.id)?'sub2':''}">${esc(x.label)}</a>`).join('');
+  const th=document.documentElement.dataset.theme;
+  return `<!DOCTYPE html><html lang="en"${th?` data-theme="${esc(th)}"`:''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(ttl)} snapshot ${esc(localDay(when))}</title>${head}${css}</head><body>
+<div class="app snap"><aside><div class="logo"><i>${esc((ttl.match(/[A-Za-z0-9]/)||['W'])[0].toUpperCase())}</i><span>${esc(ttl)}</span></div><p class="stampb">Snapshot of ${esc(S.cfg?.name||'the tracker')}, saved ${esc(stamp)}${S.me?` by ${esc(name(S.me))}`:''}. Read-only copy for records.</p><nav class="nav">${nav}</nav></aside>
+<main>${secs.map(x=>`<section id="${esc(x.id)}">${x.html}</section>`).join('')}</main></div></body></html>`}
+function saveSnapshot(){
+  const html=snapshotHTML(),blob=new Blob([html],{type:'text/html'}),a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);a.download=`${trackerTitle().replace(/[\\/:*?"<>|]+/g,'-')} snapshot ${localDay()}.html`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
+  toast('Snapshot saved to your Downloads. Open it in any browser.')}
 function vUpload(){
   if(!canUpload())return '<p class="empty">Only the project manager can upload the sprint plan.</p>';
   const u=S.up,p=u.plan,q=u.qg;
@@ -747,6 +779,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
   else if(d.carry){b.disabled=true;try{await carry(d.carry);toast('Added to '+esc(S.cfg.name)+'.')}catch(x){toast('Could not add that task.')}}
   else if(d.carryall){b.disabled=true;let n=0;try{for(const [id,t] of Object.entries(S.tasks))if(t.sprint===d.carryall&&!t.done&&!t.carriedTo){await carry(id);n++;b.textContent=`Adding… ${n}`;await sleep(40)}toast(`Added ${n} tasks to ${esc(S.cfg.name)}.`)}catch(x){toast('Stopped after '+n+' tasks: could not save.')}}
   else if(b.id==='exportData'){const strip=o=>JSON.parse(JSON.stringify(o));const data=JSON.stringify({version:1,exportedAt:new Date().toISOString(),config:strip(S.cfg),members:strip(S.members),tasks:strip(S.tasks),sprints:strip(S.sprints),notifications:Object.fromEntries(S.notes.map(n=>{const {id,...r}=n;return [id,r]}))});const box=$('#exportBox');box.hidden=false;box.value=data;try{await navigator.clipboard.writeText(data);toast(`Copied ${Math.round(data.length/1024)} KB of tracker data. Paste it into the standalone app.`)}catch(x){box.select();toast('Select the text in the box and copy it (Ctrl+C or Cmd+C).')}}
+  else if(b.id==='saveSnap')saveSnapshot();
   else if(b.id==='signOut'){await S.signOut?.();location.reload()}
   else if(b.id==='doImport'){b.disabled=true;b.textContent='Importing…';try{const n=await importData(JSON.parse($('#importBox').value));toast(`Imported ${n} records.`)}catch(x){b.disabled=false;b.textContent='Import';toast('Could not import: '+esc(x.message||'the text is not valid tracker data'))}}
   else if(b.id==='clearUp'){S.up={};render()}
