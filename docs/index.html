@@ -399,7 +399,7 @@ function vManage(){
   <label class="wide">Teams channel link<input type="url" name="teamsUrl" value="${esc(c.teamsUrl||'')}" placeholder="https://teams.microsoft.com/…"></label>
   <label class="wide">Sprint goals, one per line, starting with the goal number<textarea name="goals">${esc((c.goals||[]).map(g=>g.text).join('\n'))}</textarea></label>
   <div class="acts wide"><button class="btn pri">Save sprint</button></div></form></div>
-  <div class="card"><h2>Team</h2>${mk.map(k=>{const m=S.members[k];return `<form class="form" data-mem="${esc(k)}" style="margin-bottom:16px;align-items:end"><label>Name<input name="name" value="${esc(m.name)}"></label><label>Sign-in email<input type="email" name="email" value="${esc(m.email||'')}"></label><label>Role<input name="role" value="${esc(m.role||'')}"></label><div class="acts"><button class="btn sm">Save</button>${m.userId?`<button type="button" class="btn sm" data-unlink="${esc(k)}">Unlink login</button>`:'<small class="sub">Login not linked</small>'}</div></form>`}).join('')}
+  <div class="card"><h2>Team</h2>${mk.map(k=>{const m=S.members[k];return `<form class="form" data-mem="${esc(k)}" style="margin-bottom:16px;align-items:end"><label>Name<input name="name" value="${esc(m.name)}"></label><label>Sign-in email<input type="email" name="email" value="${esc(m.email||'')}"></label><label>Role<input name="role" value="${esc(m.role||'')}"></label><div class="acts"><button class="btn sm">Save</button>${m.userId?`<button type="button" class="btn sm" data-unlink="${esc(k)}">Unlink login</button>`:'<small class="sub">Login not linked</small>'}</div>${mk.length>1?`<div class="acts wide merge"><select name="mergeTo" aria-label="Merge ${esc(m.name)} into"><option value="">Duplicate? Merge into…</option>${mk.filter(x=>x!==k).map(x=>`<option value="${esc(x)}">${esc(name(x))}</option>`).join('')}</select><button type="button" class="btn sm" data-merge="${esc(k)}">Merge and remove ${esc(first(k))}</button></div>`:''}</form>`}).join('')}
   <form class="acts" id="fMem"><input name="name" placeholder="New member's full name" required><button class="btn sm">Add member</button></form></div>
   <div class="card"><h2>Upload the sprint plan</h2><p class="sub">Upload a new Sprint Plan or Quarter Goals .docx at any time. Tasks are matched by number, so finished tasks keep their completion records.</p><div class="acts" style="margin-top:12px"><button class="btn pri" data-tab="upload">Open the uploader</button></div></div><div class="card danger-card"><h2>Change project manager</h2><p class="sub">Picking a new PM ends ${esc(c.name)}: its plan, goals and tasks move to Past sprints, and you'll be asked for the new Sprint Plan and Quarter Goals. Unfinished tasks can be brought forward from Past sprints.</p>
   <form class="acts" id="fPM" style="margin-top:12px"><select name="pm" aria-label="New project manager">${mk.map(k=>`<option value="${esc(k)}" ${k===c.pm?'selected':''}>${esc(name(k))}${k===c.pm?' (current PM)':''}</option>`).join('')}</select><button class="btn warn">Start the next sprint with this PM</button></form></div>`}
@@ -627,7 +627,22 @@ async function takeFile(kind,file){
     if(kind==='plan'){S.up.plan=parsePlan(d);S.up.planName=file.name}else{S.up.qg=parseQG(d);S.up.qgName=file.name}}
   catch(e){S.up.err=e.message&&!/end of data|Corrupted|central directory/i.test(e.message)?e.message:'Could not read that file. Make sure it is a .docx Word document.'}
   render()}
-function memberKey(n){n=(n||'').trim().toLowerCase();if(!n)return null;return Object.keys(S.members).find(k=>name(k).toLowerCase()===n||first(k).toLowerCase()===n||k===n)||null}
+function memberKey(n){n=(n||'').trim().toLowerCase();if(!n)return null;const ks=Object.keys(S.members);
+  const hit=ks.find(k=>name(k).toLowerCase()===n||first(k).toLowerCase()===n||k===n||(S.members[k].aliases||[]).some(a=>String(a).toLowerCase()===n));if(hit)return hit;
+  // Nicknames: "Theo" matches "Theodore" when exactly one member's first name starts with it
+  const nick=n.length>=3&&!/\s/.test(n)?ks.filter(k=>first(k).toLowerCase().startsWith(n)):[];return nick.length===1?nick[0]:null}
+async function mergeMember(from,to){
+  const fm=S.members[from],tm=S.members[to];if(!fm||!tm||from===to)return 0;let n=0;
+  for(const [id,t] of Object.entries(S.tasks))if(t.owner===from){await db.doc('tasks/'+id).update({owner:to});n++}
+  for(const c of Object.values(S.comments).flat())if(c.by===from)await db.doc('comments/'+c.id).update({by:to});
+  for(const x of S.notes){const u={};if(x.to===from)u.to=to;if(x.by===from)u.by=to;if(Object.keys(u).length)await db.doc('notifications/'+x.id).update(u)}
+  for(const [sid,r] of Object.entries(S.reports))if(r.focus&&from in r.focus){const f={...r.focus};if(!f[to])f[to]=f[from];delete f[from];await db.doc('reports/'+sid).update({focus:f})}
+  if(S.cfg.pm===from)await db.doc('config/sprint').update({pm:to});
+  const upd={aliases:[...new Set([...(tm.aliases||[]),...(fm.aliases||[]),fm.name].filter(a=>a&&a!==tm.name))]};
+  if(!tm.email&&fm.email)upd.email=fm.email;if(!tm.role&&fm.role)upd.role=fm.role;if(!tm.userId&&fm.userId)upd.userId=fm.userId;
+  await db.doc('members/'+to).update(upd);
+  const em=(fm.email||'').trim().toLowerCase();if(em){try{await db.doc('allow/'+em).update({member:to})}catch(e){}}
+  await db.doc('members/'+from).delete();if(S.me===from)S.me=to;return n}
 async function ensureMember(n){let k=memberKey(n);if(k)return k;k=n.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||('m'+Date.now());await db.doc('members/'+k).set({name:n,email:'',role:'',userId:null});S.members[k]={name:n};return k}
 function dueFrom(text,start,end){const m=[...text.matchAll(/by\s+(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?/gi)].pop();if(!m)return end;const sd=parseDay(start)||new Date();let y=Number(m[3])||sd.getFullYear();if(!m[3]&&Number(m[1])<sd.getMonth()+1)y++;return `${y}-${m[1].padStart(2,'0')}-${m[2].padStart(2,'0')}`}
 const DOCWORDS=/^(Write|Document|Summarize|Complete the Sprint|Upload|Record every|Lead a layout review|Select one architecture)/i;
@@ -794,6 +809,9 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
   else if(d.viewas){S.me=d.viewas;try{localStorage.setItem(vaKey(),S.me)}catch(x){}render()}
   else if(d.delcmt){if(b.dataset.sure){await db.doc('comments/'+d.delcmt).delete();toast('Comment deleted.')}else{b.dataset.sure=1;b.textContent='Click again to delete'}}
   else if(b.id==='delTaskM'){if(b.dataset.sure){await db.doc('tasks/'+b.dataset.id).delete();$('#modal').innerHTML='';toast('Task deleted.')}else{b.dataset.sure=1;b.textContent='Click again to delete'}}
+  else if(d.merge){const to=b.form?.mergeTo?.value;if(!to){toast('Pick who to merge into first.');return}
+    if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent=`Click again: move ${first(d.merge)}'s tasks to ${first(to)} and remove ${first(d.merge)}`;b.classList.add('warn');return}
+    b.disabled=true;const fromName=name(d.merge);try{const n=await mergeMember(d.merge,to);toast(`${esc(fromName)} merged into ${esc(name(to))}. ${n} task${n===1?'':'s'} moved. Plans that say "${esc(fromName)}" will now go to ${esc(first(to))}.`)}catch(x){b.disabled=false;toast('Could not merge: '+esc(x.message||'save failed'))}}
   else if(d.unlink){await db.doc('members/'+d.unlink).update({userId:null});toast('Login unlinked. They can pick their name again.')}
   else if(b.id==='cancelEdit'){S.edit=null;render()}
   else if(b.id==='delTask'){if(b.dataset.sure){await db.doc('tasks/'+S.edit).delete();S.edit=null;toast('Task deleted.');render()}else{b.dataset.sure=1;b.textContent='Click again to delete'}}
